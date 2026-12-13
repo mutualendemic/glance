@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestMapStockRange(t *testing.T) {
@@ -51,6 +52,39 @@ func TestDownsamplePointsPreservesEnds(t *testing.T) {
 	}
 }
 
+func TestConvertStockValuesToEUR(t *testing.T) {
+	quote := StockQuote{
+		Format:    "currency",
+		Currency:  "USD",
+		Price:     100,
+		Change:    2,
+		MarketCap: 1_000_000_000,
+		Sparkline: []float64{98, 100},
+	}
+	convertStockQuoteToEUR(&quote, 0.9)
+	if quote.Currency != "EUR" || math.Abs(quote.Price-90) > 0.001 || math.Abs(quote.Change-1.8) > 0.001 {
+		t.Fatalf("quote not converted to EUR: %+v", quote)
+	}
+	if math.Abs(quote.MarketCap-900_000_000) > 0.001 || math.Abs(quote.Sparkline[0]-88.2) > 0.001 {
+		t.Fatalf("quote market cap or sparkline not converted: %+v", quote)
+	}
+
+	hero := StockHero{
+		Format:    "currency",
+		Currency:  "USD",
+		Price:     100,
+		Baseline:  90,
+		Change:    10,
+		RangeHigh: 110,
+		RangeLow:  80,
+		Points:    []StockPoint{{T: 1, V: 100}},
+	}
+	convertStockHeroToEUR(&hero, 0.9)
+	if hero.Currency != "EUR" || math.Abs(hero.Points[0].V-90) > 0.001 || math.Abs(hero.RangeLow-72) > 0.001 {
+		t.Fatalf("hero chart not converted to EUR: %+v", hero)
+	}
+}
+
 func TestStocksHandlerEndToEndAndChartOnly(t *testing.T) {
 	mockChart := `{
 		"chart": {
@@ -87,6 +121,20 @@ func TestStocksHandlerEndToEndAndChartOnly(t *testing.T) {
 	var quoteCalls int32
 
 	origClient := stocksHTTPClient
+	origFXClient := stockFXHTTPClient
+	usdToEURCacheMu.Lock()
+	origFXRate := usdToEURCacheRate
+	origFXExpiry := usdToEURCacheUntil
+	usdToEURCacheRate = 0
+	usdToEURCacheUntil = time.Time{}
+	usdToEURCacheMu.Unlock()
+	stockFXHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(bytes.NewBufferString(`{"rates":{"EUR":1.0}}`)),
+		}, nil
+	})}
 	stocksHTTPClient = &http.Client{
 		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			if r.URL.Host == "fc.yahoo.com" {
@@ -105,7 +153,7 @@ func TestStocksHandlerEndToEndAndChartOnly(t *testing.T) {
 			}
 			if r.URL.Path == "/v7/finance/quote" {
 				atomic.AddInt32(&quoteCalls, 1)
-				mockQuotes := `{"quoteResponse":{"result":[{"symbol":"GOOG","marketState":"POST","marketCap":2450000000000},{"symbol":"NVDA","marketState":"POST","marketCap":3420000000000,"postMarketPrice":146.2,"postMarketChange":3.85,"postMarketChangePercent":2.71},{"symbol":"^GSPC","marketCap":0}]}}`
+				mockQuotes := `{"quoteResponse":{"result":[{"symbol":"ANT","marketState":"POST","marketCap":200000000000},{"symbol":"GOOG","marketState":"POST","marketCap":2450000000000},{"symbol":"NVDA","marketState":"POST","marketCap":3420000000000,"postMarketPrice":146.2,"postMarketChange":3.85,"postMarketChangePercent":2.71},{"symbol":"^GSPC","marketCap":0}]}}`
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -142,6 +190,11 @@ func TestStocksHandlerEndToEndAndChartOnly(t *testing.T) {
 	}
 	defer func() {
 		stocksHTTPClient = origClient
+		stockFXHTTPClient = origFXClient
+		usdToEURCacheMu.Lock()
+		usdToEURCacheRate = origFXRate
+		usdToEURCacheUntil = origFXExpiry
+		usdToEURCacheMu.Unlock()
 		yfSessionMu.Lock()
 		yfSessionJar = nil
 		yfSessionCrumb = ""
@@ -184,10 +237,16 @@ func TestStocksHandlerEndToEndAndChartOnly(t *testing.T) {
 	if len(full.Quotes) != 20 {
 		t.Fatalf("expected 20 watchlist quotes, got %d", len(full.Quotes))
 	}
-	if full.Quotes[0].Symbol != "GOOG" || full.Quotes[0].MarketCap != 2450000000000 {
-		t.Fatalf("expected first quote GOOG with marketCap 2.45T, got %+v", full.Quotes[0])
+	if full.Quotes[0].Symbol != "ANT" {
+		t.Fatalf("expected first quote ANT, got %+v", full.Quotes[0])
 	}
-	if full.Quotes[1].Symbol != "NVDA" || full.Quotes[1].MarketCap != 3420000000000 {
+	if full.Quotes[1].Symbol != "NVDA" {
+		t.Fatalf("expected second quote NVDA, got %+v", full.Quotes[1])
+	}
+	if full.Quotes[5].Symbol != "GOOG" || full.Quotes[5].MarketCap != 2450000000000 {
+		t.Fatalf("expected sixth quote GOOG with marketCap 2.45T, got %+v", full.Quotes[5])
+	}
+	if full.Quotes[1].MarketCap != 3420000000000 {
 		t.Fatalf("expected second quote NVDA with marketCap 3.42T, got %+v", full.Quotes[1])
 	}
 

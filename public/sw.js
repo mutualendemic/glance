@@ -59,9 +59,10 @@ self.addEventListener('fetch', function (event) {
   var url = req.url || '';
   var apiPrefix = self.location.origin + '/api/';
 
-  /* Never cache /api/auth, /api/summary, private /api/calendar, or private /api/photos responses */
+  /* Never cache authentication, private data, or signed live-stream playlist URLs. */
   if (
     url.indexOf(apiPrefix + 'auth') === 0 ||
+    url.indexOf(apiPrefix + 'streams') === 0 ||
     url.indexOf(apiPrefix + 'calendar') === 0 ||
     url.indexOf(apiPrefix + 'photos') === 0 ||
     url.indexOf(apiPrefix + 'summary') === 0

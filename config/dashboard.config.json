@@ -1,6 +1,6 @@
 {
-  "units": "F",
-  "timeFormat": "12h",
+  "units": "C",
+  "timeFormat": "24h",
   "idleResetSeconds": 60,
   "nightMode": {
     "enabled": true,
@@ -22,7 +22,8 @@
     "calendar": true,
     "world": true,
     "news": true,
-    "photos": true
+    "photos": true,
+    "streams": true
   },
   "carousel": {
     "autoRotate": true,
@@ -34,7 +35,8 @@
       { "slide": "calendar", "seconds": 15 },
       { "slide": "world", "seconds": 15 },
       { "slide": "news", "seconds": 30 },
-      { "slide": "photos", "seconds": 30 }
+      { "slide": "photos", "seconds": 30 },
+      { "slide": "streams", "seconds": 180 }
     ]
   },
   "calendar": {
@@ -67,12 +69,12 @@
   },
   "cities": [
     {
-      "id": "sunnyvale",
-      "name": "Sunnyvale",
-      "region": "CA",
-      "lat": 37.3688,
-      "lon": -122.0363,
-      "timezone": "America/Los_Angeles"
+      "id": "oeiras",
+      "name": "Oeiras",
+      "region": "Lisbon, Portugal",
+      "lat": 38.6979,
+      "lon": -9.3017,
+      "timezone": "Europe/Lisbon"
     },
     {
       "id": "los-angeles",
@@ -134,25 +136,25 @@
   "stocks": {
     "defaultRange": "1d",
     "symbols": [
-      { "symbol": "GOOG", "label": "GOOG", "name": "Alphabet", "format": "currency" },
+      { "symbol": "ANT", "label": "ANT", "name": "Anthropic", "format": "currency" },
       { "symbol": "NVDA", "label": "NVDA", "name": "NVIDIA", "format": "currency" },
+      { "symbol": "AMD", "label": "AMD", "name": "AMD", "format": "currency" },
+      { "symbol": "MRVL", "label": "MRVL", "name": "Marvell Technology", "format": "currency" },
+      { "symbol": "GRE.MC", "label": "GRE.MC", "name": "Grenergy Renovables", "format": "currency" },
+      { "symbol": "GOOG", "label": "GOOG", "name": "Alphabet", "format": "currency" },
       { "symbol": "AAPL", "label": "AAPL", "name": "Apple", "format": "currency" },
       { "symbol": "MSFT", "label": "MSFT", "name": "Microsoft", "format": "currency" },
       { "symbol": "AMZN", "label": "AMZN", "name": "Amazon", "format": "currency" },
       { "symbol": "META", "label": "META", "name": "Meta", "format": "currency" },
       { "symbol": "TSLA", "label": "TSLA", "name": "Tesla", "format": "currency" },
       { "symbol": "TSM", "label": "TSM", "name": "TSMC", "format": "currency" },
-      { "symbol": "AMD", "label": "AMD", "name": "AMD", "format": "currency" },
       { "symbol": "NFLX", "label": "NFLX", "name": "Netflix", "format": "currency" },
-      { "symbol": "ANT", "label": "ANT", "name": "Anthropic", "format": "currency" },
-      { "symbol": "SPCX", "label": "SPCX", "name": "SpaceX", "format": "currency" },
       { "symbol": "^GSPC", "label": "S&P 500", "name": "S&P 500 Index", "format": "points" },
       { "symbol": "^IXIC", "label": "NASDAQ", "name": "NASDAQ Composite", "format": "points" },
       { "symbol": "^DJI", "label": "Dow", "name": "Dow Jones", "format": "points" },
       { "symbol": "^TNX", "label": "10Y Bond", "name": "US 10Y Treasury Yield", "format": "yield" },
       { "symbol": "BTC-USD", "label": "BTC", "name": "Bitcoin", "format": "currency" },
       { "symbol": "GC=F", "label": "Gold", "name": "Gold Futures", "format": "currency" },
-      { "symbol": "SI=F", "label": "Silver", "name": "Silver Futures", "format": "currency" },
       { "symbol": "CL=F", "label": "Oil", "name": "WTI Crude Oil", "format": "currency" }
     ]
   }

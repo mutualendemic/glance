@@ -64,7 +64,7 @@ export function formatHeroValue(
   return getCurrencySymbol(currency) + formatted;
 }
 
-export function formatStockValue(val: number, format: StockFormat): string {
+export function formatStockValue(val: number, format: StockFormat, currency?: string): string {
   if (typeof val !== 'number' || isNaN(val)) {
     return '—';
   }
@@ -76,10 +76,10 @@ export function formatStockValue(val: number, format: StockFormat): string {
   if (format === 'points') {
     return formatted;
   }
-  return '$' + formatted;
+  return getCurrencySymbol(currency) + formatted;
 }
 
-export function formatStockDelta(change: number, format: StockFormat): string {
+export function formatStockDelta(change: number, format: StockFormat, currency?: string): string {
   if (typeof change !== 'number' || isNaN(change)) {
     return '—';
   }
@@ -92,7 +92,7 @@ export function formatStockDelta(change: number, format: StockFormat): string {
   if (format === 'points') {
     return sign + formatted;
   }
-  return sign + '$' + formatted;
+  return sign + getCurrencySymbol(currency) + formatted;
 }
 
 export function formatStockPct(pct: number): string {
@@ -103,23 +103,24 @@ export function formatStockPct(pct: number): string {
   return sign + pct.toFixed(2) + '%';
 }
 
-export function formatMarketCap(cap?: number): string {
+export function formatMarketCap(cap?: number, currency?: string): string {
   if (typeof cap !== 'number' || isNaN(cap) || cap <= 0) {
     return '—';
   }
+  var prefix = getCurrencySymbol(currency);
   if (cap >= 1e12) {
     var t = cap / 1e12;
-    return '$' + (t >= 10 ? t.toFixed(1) : t.toFixed(2)) + 'T';
+    return prefix + (t >= 10 ? t.toFixed(1) : t.toFixed(2)) + 'T';
   }
   if (cap >= 1e9) {
     var b = cap / 1e9;
-    return '$' + (b >= 100 ? b.toFixed(0) : b >= 10 ? b.toFixed(1) : b.toFixed(2)) + 'B';
+    return prefix + (b >= 100 ? b.toFixed(0) : b >= 10 ? b.toFixed(1) : b.toFixed(2)) + 'B';
   }
   if (cap >= 1e6) {
     var m = cap / 1e6;
-    return '$' + (m >= 100 ? m.toFixed(0) : m.toFixed(1)) + 'M';
+    return prefix + (m >= 100 ? m.toFixed(0) : m.toFixed(1)) + 'M';
   }
-  return '$' + addCommas(cap.toFixed(0));
+  return prefix + addCommas(cap.toFixed(0));
 }
 
 export function formatMarketState(state: string): { label: string; isOpen: boolean } {

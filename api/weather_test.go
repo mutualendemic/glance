@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -55,6 +56,35 @@ func TestExtractNextHours(t *testing.T) {
 	}
 	if got[0].Time != "2026-11-18T23:00" || got[1].Time != "2026-11-19T00:00" {
 		t.Fatalf("unexpected hours: %+v", got)
+	}
+}
+
+func TestNextWaveHeight(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 30, 0, 0, time.UTC)
+	first := 0.4
+	second := 0.8
+	hourly := omMarineHourly{
+		Time:       []string{"2026-01-01T10:00", "2026-01-01T11:00", "2026-01-01T12:00"},
+		WaveHeight: []*float64{nil, &first, &second},
+	}
+	got := nextWaveHeight(now, 0, hourly)
+	if got == nil || math.Abs(*got-first) > 0.001 {
+		t.Fatalf("expected next wave height 0.4m, got %v", got)
+	}
+}
+
+func TestDeriveTideEvents(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 30, 0, 0, time.UTC)
+	hourly := omMarineHourly{
+		Time:              []string{"2026-01-01T09:00", "2026-01-01T10:00", "2026-01-01T11:00", "2026-01-01T12:00", "2026-01-01T13:00", "2026-01-01T14:00", "2026-01-01T15:00"},
+		SeaLevelHeightMSL: []float64{0, 1, 0, -1, 0, 1, 0},
+	}
+	got := deriveTideEvents(now, 0, hourly)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 upcoming tide events, got %+v", got)
+	}
+	if got[0].Type != "low" || got[0].Time != "2026-01-01T12:00" || got[1].Type != "high" || got[1].Time != "2026-01-01T14:00" {
+		t.Fatalf("unexpected tide events: %+v", got)
 	}
 }
 

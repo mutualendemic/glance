@@ -61,9 +61,11 @@ func main() {
 	mux.HandleFunc("/api/world", handler.WorldHandler)
 	mux.HandleFunc("/api/news", handler.NewsHandler)
 	mux.HandleFunc("/api/summary", handler.SummaryHandler)
+	mux.HandleFunc("/api/streams", handler.StreamsHandler)
+	mux.HandleFunc("/api/streams/rtp/", handler.RTPDASHProxyHandler)
 
 	addr := "127.0.0.1:" + port
-	log.Printf("Glance Go dev API listening on http://%s (/api/auth, /api/weather, /api/stocks, /api/calendar, /api/photos, /api/world, /api/news, /api/summary)", addr)
+	log.Printf("Glance Go dev API listening on http://%s (/api/auth, /api/weather, /api/stocks, /api/calendar, /api/photos, /api/world, /api/news, /api/summary, /api/streams)", addr)
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatal(err)
 	}

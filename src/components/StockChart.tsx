@@ -10,6 +10,7 @@ interface StockChartProps {
   points: StockPoint[];
   baseline: number;
   format: StockFormat;
+  currency?: string;
   range: StockRange;
   timeFormat: TimeFormat;
   isPositive: boolean;
@@ -647,7 +648,7 @@ export function StockChart(props: StockChartProps) {
               style={{ left: tooltipLeftPct.toFixed(2) + '%' }}
             >
               <span class="stock-tooltip-price">
-                {formatStockValue(scrubPoint.v, props.format)}
+                {formatStockValue(scrubPoint.v, props.format, props.currency)}
               </span>
               <span class="stock-tooltip-time">
                 {formatChartTooltipTime(scrubPoint.t, props.range, props.timeFormat)}
@@ -664,7 +665,7 @@ export function StockChart(props: StockChartProps) {
             style={{ top: baseLabelTopPct.toFixed(1) + '%' }}
           >
             {props.range === '1d' ? 'Prev ' : 'Open '}
-            {formatStockValue(props.baseline, props.format)}
+            {formatStockValue(props.baseline, props.format, props.currency)}
           </span>
         ) : null}
       </div>

@@ -34,6 +34,12 @@ type weatherCacheEntry struct {
 	fetchedAt time.Time
 }
 
+type TideEvent struct {
+	Time    string  `json:"time"`
+	Type    string  `json:"type"`
+	HeightM float64 `json:"heightM"`
+}
+
 type HourlyForecast struct {
 	Time        string  `json:"time"`
 	TempC       float64 `json:"tempC"`
@@ -72,11 +78,13 @@ type CityWeather struct {
 	SunshineSeconds     float64          `json:"sunshineSeconds"`
 	TempDeltaYesterdayC *float64         `json:"tempDeltaYesterdayC"`
 	RainNowcast         string           `json:"rainNowcast,omitempty"`
+	WaveHeightM         *float64         `json:"waveHeightM,omitempty"`
 	USAqi               *int             `json:"usAqi"`
 	PM25                *float64         `json:"pm25"`
 	UVIndex             *float64         `json:"uvIndex"`
 	Hourly              []HourlyForecast `json:"hourly"`
 	Daily               []DailyForecast  `json:"daily"`
+	Tides               []TideEvent      `json:"tides,omitempty"`
 }
 
 type WeatherResponse struct {
@@ -162,10 +170,31 @@ func WeatherHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	forceRefresh := r.URL.Query().Get("refresh") == "1"
-	weather, err := fetchAllWeatherCached(cfg.Cities, forceRefresh)
-	if err != nil {
-		auth.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("failed to fetch weather: %v", err))
+	var (
+		weather    []CityWeather
+		tides      map[string]MarineConditions
+		weatherErr error
+		wg         sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		weather, weatherErr = fetchAllWeatherCached(cfg.Cities, forceRefresh)
+	}()
+	go func() {
+		defer wg.Done()
+		tides = fetchAllTidesCached(cfg.Cities, forceRefresh)
+	}()
+	wg.Wait()
+	if weatherErr != nil {
+		auth.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("failed to fetch weather: %v", weatherErr))
 		return
+	}
+	for i := range weather {
+		if marine, ok := tides[weather[i].CityID]; ok {
+			weather[i].Tides = marine.Tides
+			weather[i].WaveHeightM = marine.WaveHeightM
+		}
 	}
 
 	resp := WeatherResponse{

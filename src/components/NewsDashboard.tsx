@@ -60,6 +60,110 @@ function formatHeaderDate(dateKey: string): string {
   return MONTHS_LONG[m - 1] + ' ' + String(d);
 }
 
+interface NewsFeedColumnProps {
+  feed: NewsFeed;
+  accent: string;
+  width: string;
+  nowMs: number;
+  isActive: boolean;
+  onSelect: (feed: NewsFeed, item: NewsItem, accent: string) => void;
+}
+
+function NewsFeedColumn(props: NewsFeedColumnProps) {
+  var items = props.feed.items || [];
+  var _featureState = useState(0);
+  var featuredIndex = _featureState[0];
+  var setFeaturedIndex = _featureState[1];
+
+  useEffect(
+    function () {
+      if (!props.isActive || items.length < 2) return;
+      var timer = window.setInterval(function () {
+        setFeaturedIndex(function (current) {
+          return (current + 1) % items.length;
+        });
+      }, 8000);
+      return function () {
+        window.clearInterval(timer);
+      };
+    },
+    [props.isActive, items]
+  );
+
+  var featured = items.length > 0 ? items[featuredIndex % items.length] : null;
+  var shouldLoop = items.length > 1;
+  var loopDuration = Math.max(30, items.length * 5);
+
+  function renderItem(item: NewsItem, itemIdx: number, duplicate: boolean) {
+    return (
+      <li
+        key={(duplicate ? 'clone-' : 'item-') + String(itemIdx) + '-' + item.url}
+        class={CJK_RE.test(item.title) ? 'news-item news-item-zh' : 'news-item'}
+        aria-hidden={duplicate ? 'true' : undefined}
+        onClick={duplicate ? undefined : function () { props.onSelect(props.feed, item, props.accent); }}
+      >
+        {item.imageUrl ? <img class="news-item-image" src={item.imageUrl} alt="" aria-hidden="true" /> : null}
+        <div class="news-item-main">
+          <div class="news-item-title news-clamp-2">{item.title}</div>
+          <div class="news-item-meta">
+            {item.publishedMs ? <span>{formatTimeAgo(item.publishedMs, props.nowMs)}</span> : null}
+            {item.source ? <span class="news-domain">{item.source}</span> : null}
+          </div>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <section class="news-card" style={{ width: props.width }} aria-label={props.feed.name}>
+      <div class="news-card-accent" style={{ backgroundColor: props.accent }} />
+      <div class="news-card-head">
+        <span class="news-badge" style={{ backgroundColor: props.accent }}>
+          {(props.feed.name || '?').charAt(0).toUpperCase()}
+        </span>
+        <span class="news-card-title">{props.feed.name}</span>
+      </div>
+      <div class="news-list">
+        {items.length === 0 ? (
+          <div class="news-empty">{props.feed.error ? 'Unavailable · ' + props.feed.error : 'No items'}</div>
+        ) : (
+          <ol
+            class={shouldLoop ? 'news-list-track news-list-track-loop' : 'news-list-track'}
+            style={{
+              animationDuration: String(loopDuration) + 's',
+              animationPlayState: props.isActive ? 'running' : 'paused',
+            }}
+          >
+            {items.map(function (item, itemIdx) { return renderItem(item, itemIdx, false); })}
+            {shouldLoop ? items.map(function (item, itemIdx) { return renderItem(item, itemIdx, true); }) : null}
+          </ol>
+        )}
+      </div>
+      <button
+        type="button"
+        class="news-featured-card"
+        style={{ borderColor: props.accent }}
+        disabled={!featured}
+        onClick={function () {
+          if (featured) props.onSelect(props.feed, featured, props.accent);
+        }}
+        aria-label={featured ? 'Open featured story: ' + featured.title : 'No featured story'}
+      >
+        {featured && featured.imageUrl ? (
+          <img class="news-featured-image" src={featured.imageUrl} alt="" aria-hidden="true" />
+        ) : null}
+        <span class="news-featured-copy">
+          <span class="news-featured-label">From {props.feed.name}</span>
+          <span class="news-featured-title">{featured ? featured.title : 'Waiting for stories'}</span>
+          {featured && featured.publishedMs ? (
+            <span class="news-featured-meta">{formatTimeAgo(featured.publishedMs, props.nowMs)}</span>
+          ) : null}
+        </span>
+      </button>
+    </section>
+  );
+}
+
 export function NewsDashboard(props: NewsDashboardProps) {
   var _dataState = useState<NewsResponse | null>(function () {
     return readCachedNews();
@@ -272,46 +376,17 @@ export function NewsDashboard(props: NewsDashboardProps) {
             {feeds.map(function (feed, feedIdx) {
               var accent = FEED_ACCENTS[feedIdx % FEED_ACCENTS.length];
               return (
-                <section
+                <NewsFeedColumn
                   key={'feed-' + String(feedIdx) + '-' + feed.url}
-                  class="news-card"
-                  style={{ width: columnWidth }}
-                  aria-label={feed.name}
-                >
-                  <div class="news-card-accent" style={{ backgroundColor: accent }} />
-                  <div class="news-card-head">
-                    <span class="news-badge" style={{ backgroundColor: accent }}>
-                      {(feed.name || '?').charAt(0).toUpperCase()}
-                    </span>
-                    <span class="news-card-title">{feed.name}</span>
-                  </div>
-                  <ol class="news-list">
-                    {feed.items.length === 0 ? (
-                      <li class="news-empty">
-                        {feed.error ? 'Unavailable · ' + feed.error : 'No items'}
-                      </li>
-                    ) : null}
-                    {feed.items.map(function (item, itemIdx) {
-                      return (
-                        <li
-                          key={'item-' + String(itemIdx) + '-' + item.url}
-                          class={CJK_RE.test(item.title) ? 'news-item news-item-zh' : 'news-item'}
-                          onClick={function () {
-                            setDetail({ feedName: feed.name, accent: accent, item: item });
-                          }}
-                        >
-                          <div class="news-item-main">
-                            <div class="news-item-title news-clamp-2">{item.title}</div>
-                            <div class="news-item-meta">
-                              {item.publishedMs ? <span>{formatTimeAgo(item.publishedMs, nowMs)}</span> : null}
-                              {item.source ? <span class="news-domain">{item.source}</span> : null}
-                            </div>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </section>
+                  feed={feed}
+                  accent={accent}
+                  width={columnWidth}
+                  nowMs={nowMs}
+                  isActive={props.isActive}
+                  onSelect={function (selectedFeed, item, selectedAccent) {
+                    setDetail({ feedName: selectedFeed.name, accent: selectedAccent, item: item });
+                  }}
+                />
               );
             })}
           </div>

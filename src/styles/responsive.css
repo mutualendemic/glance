@@ -479,7 +479,11 @@
 
   .stocks-chart-card {
     padding: 8px 13px 8px 13px;
-    min-height: 145px;
+    min-height: 225px;
+  }
+
+  .stock-chart-canvas-area {
+    min-height: 170px;
   }
 
   .stock-card {
@@ -488,5 +492,1033 @@
 
   .stock-card-price {
     font-size: 15px;
+  }
+}
+
+/* Mobile portrait and small-screen layout across every dashboard. */
+@media (max-width: 760px) {
+  html,
+  body {
+    font-size: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Roboto, "Noto Sans", Arial, sans-serif;
+  }
+
+  .dashboard-content {
+    padding: 14px 46px 12px 12px;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-right: calc(46px + env(safe-area-inset-right));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .carousel-rail-wrap {
+    right: calc(2px + env(safe-area-inset-right));
+  }
+
+  .carousel-rail {
+    width: 32px;
+    padding: 4px 0;
+  }
+
+  .rail-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .rail-btn .ctrl-svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .rotate-countdown-pill {
+    width: 27px;
+    height: 27px;
+    font-size: 9px;
+  }
+
+  .hero-top-center,
+  .stocks-hero-top .hero-top-center {
+    top: 0;
+    right: 0;
+    left: auto;
+    transform: none;
+  }
+
+  .top-controls {
+    height: 30px;
+    padding: 0 4px;
+  }
+
+  .top-controls > :not(:last-child) {
+    margin-right: 1px;
+  }
+
+  .ctrl-btn {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+
+  .ctrl-btn-icon {
+    min-width: 27px;
+    padding: 0 6px;
+  }
+
+  .ctrl-btn-mode {
+    min-width: 27px;
+    height: 25px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  /* Weather */
+  .weather-slide .dashboard-content,
+  .weather-slide-multi .dashboard-content {
+    justify-content: flex-start;
+    padding: 14px 46px 12px 12px;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-right: calc(46px + env(safe-area-inset-right));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .hero-top {
+    margin-bottom: 5px;
+  }
+
+  .hero-location-row {
+    margin-bottom: 3px;
+  }
+
+  .hero-location-label {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+  }
+
+  .headsup-pill {
+    margin-left: 5px;
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+
+  .hero-clock-digits,
+  .weather-slide-multi .hero-clock-digits {
+    font-size: 40px;
+  }
+
+  .hero-clock-colon,
+  .weather-slide-multi .hero-clock-colon {
+    top: -2px;
+    margin: 0 1px;
+    font-size: 35px;
+  }
+
+  .hero-clock-ampm,
+  .weather-slide-multi .hero-clock-ampm {
+    margin-left: 4px;
+    font-size: 13px;
+  }
+
+  .hero-date,
+  .weather-slide-multi .hero-date {
+    margin-top: 3px;
+    font-size: 14px;
+  }
+
+  .hero-temp,
+  .weather-slide-multi .hero-temp {
+    margin-left: 3px;
+    font-size: 39px;
+  }
+
+  .hero-condition,
+  .weather-slide-multi .hero-condition {
+    margin-top: 1px;
+    font-size: 14px;
+  }
+
+  .hero-meta-row,
+  .weather-slide-multi .hero-meta-row {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+
+  .hourly-ribbon,
+  .weather-slide-multi .hourly-ribbon {
+    padding: 7px 9px;
+    border-radius: 13px;
+  }
+
+  .hourly-slots {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .hourly-slot,
+  .hourly-slot-sun {
+    flex-basis: 68px;
+    min-width: 68px;
+    padding: 0 2px;
+  }
+
+  .hourly-time,
+  .hourly-time-sun {
+    font-size: 11px;
+  }
+
+  .hourly-icon-wrap,
+  .weather-slide-multi .hourly-icon-wrap {
+    height: 21px;
+    margin: 2px 0;
+  }
+
+  .hourly-temp,
+  .weather-slide-multi .hourly-temp {
+    font-size: 15px;
+  }
+
+  .hourly-sun-label,
+  .weather-slide-multi .hourly-sun-label {
+    font-size: 12px;
+  }
+
+  .hourly-precip {
+    margin-left: 2px;
+    font-size: 10px;
+  }
+
+  .insights-band,
+  .weather-slide-multi .insights-band {
+    flex: 0 0 136px;
+    min-height: 0;
+    margin-top: 7px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+
+  .insights-card,
+  .weather-slide-multi .insights-card {
+    flex: 0 0 84%;
+    min-width: 0;
+    margin-right: 8px;
+    padding: 8px 11px;
+    border-radius: 14px;
+  }
+
+  .insights-forecast,
+  .insights-atmosphere,
+  .insights-celestial {
+    margin-right: 8px;
+    margin-left: 0;
+  }
+
+  .insights-header,
+  .weather-slide-multi .insights-header {
+    margin-bottom: 4px;
+  }
+
+  .insights-title,
+  .insights-sub {
+    font-size: 11px;
+  }
+
+  .daily-day {
+    font-size: 12px;
+  }
+
+  .daily-high,
+  .daily-low {
+    font-size: 13px;
+  }
+
+  .atmos-metric-num,
+  .weather-slide-multi .atmos-metric-num {
+    font-size: 21px;
+  }
+
+  .atmos-metric-tag,
+  .weather-slide-multi .atmos-metric-tag {
+    font-size: 11px;
+  }
+
+  .daylight-item-value,
+  .weather-slide-multi .daylight-item-value {
+    font-size: 13px;
+  }
+
+  .daylight-item-tag,
+  .weather-slide-multi .daylight-item-tag {
+    font-size: 11px;
+  }
+
+  .moon-status-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+    margin-right: 6px;
+  }
+
+  .moon-status-name {
+    font-size: 12px;
+  }
+
+  .moon-status-detail,
+  .wave-height-row,
+  .tide-row {
+    font-size: 10px;
+  }
+
+  .wave-height-row strong {
+    font-size: 12px;
+  }
+
+  .tides-source {
+    padding-top: 4px;
+    font-size: 9px;
+  }
+
+  .cities-grid,
+  .weather-slide-multi .cities-grid {
+    flex: 0 0 96px;
+    min-height: 0;
+    margin-top: 7px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+
+  .cities-row,
+  .weather-slide-multi .cities-row {
+    flex: 0 0 48%;
+    width: max-content;
+    min-width: 100%;
+    min-height: 0;
+  }
+
+  .cities-row-next {
+    margin-top: 5px;
+  }
+
+  .city-card,
+  .weather-slide-multi .cities-row-compact .city-card {
+    flex: 0 0 174px;
+    min-width: 174px;
+    padding: 7px 9px;
+    border-radius: 12px;
+  }
+
+  .city-card-header {
+    margin-bottom: 2px;
+  }
+
+  .city-card-temp,
+  .weather-slide-multi .cities-row-compact .city-card-temp {
+    font-size: 20px;
+  }
+
+  .city-clock-digits,
+  .weather-slide-multi .cities-row-compact .city-clock-digits {
+    font-size: 19px;
+  }
+
+  .city-card-date,
+  .city-card-hl,
+  .city-card-footer,
+  .city-stat-value {
+    font-size: 10px;
+  }
+
+  /* Stocks */
+  .stocks-content {
+    justify-content: flex-start;
+    padding: 14px 46px 10px 12px;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-right: calc(46px + env(safe-area-inset-right));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .stocks-hero-stage {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .stocks-hero-top {
+    align-items: flex-end;
+    margin-bottom: 5px;
+  }
+
+  .stocks-hero-left {
+    width: 58%;
+    padding-right: 6px;
+  }
+
+  .stocks-hero-right {
+    width: 42%;
+  }
+
+  .stocks-hero-top .hero-location-label {
+    font-size: 10px;
+  }
+
+  .stocks-updated-tag {
+    font-size: 9px;
+  }
+
+  .stocks-hero-ticker,
+  .stocks-hero-price {
+    font-size: 21px;
+  }
+
+  .stocks-hero-symbol-sub,
+  .stocks-hero-name {
+    font-size: 11px;
+  }
+
+  .stocks-hero-change {
+    font-size: 11px;
+  }
+
+  .stocks-hero-meta {
+    font-size: 9px;
+    white-space: normal;
+  }
+
+  .stocks-exchange-tag,
+  .stocks-earnings-tag {
+    font-size: 8px;
+    padding: 2px 4px;
+  }
+
+  .stocks-chart-card {
+    flex: 1 1 0;
+    min-height: 150px;
+    padding: 7px 8px;
+    border-radius: 13px;
+  }
+
+  .stock-chart-canvas-area {
+    min-height: 115px;
+  }
+
+  .range-btn {
+    height: 22px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+
+  .stocks-grid {
+    flex: 0 0 auto;
+    max-height: 118px;
+    margin-top: 7px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+
+  .stocks-row {
+    width: max-content;
+    min-width: 100%;
+    height: 52px;
+  }
+
+  .stocks-row-next {
+    margin-top: 5px;
+  }
+
+  .stock-card {
+    flex: 0 0 126px;
+    min-width: 126px;
+    padding: 5px 7px;
+    border-radius: 9px;
+  }
+
+  .stock-card-label,
+  .stock-card-price {
+    font-size: 12px;
+  }
+
+  .stock-card-name {
+    margin-bottom: 1px;
+    font-size: 9px;
+  }
+
+  .stock-pct-badge {
+    padding: 1px 4px;
+    font-size: 9px;
+  }
+
+  /* Calendar */
+  .cal-content {
+    justify-content: flex-start;
+    padding: 12px 46px 10px 12px;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-right: calc(46px + env(safe-area-inset-right));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .cal-header {
+    flex-wrap: wrap;
+    min-height: 32px;
+    margin-bottom: 7px;
+  }
+
+  .cal-month-title {
+    font-size: 19px;
+  }
+
+  .cal-header-center {
+    position: static;
+    transform: none;
+    margin-left: auto;
+  }
+
+  .cal-nav-group {
+    height: 30px;
+    padding: 0 3px;
+  }
+
+  .cal-nav-btn {
+    min-width: 27px;
+    height: 25px;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+
+  .cal-nav-today {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .cal-header-right {
+    display: none;
+  }
+
+  .cal-sources-card {
+    margin-top: 5px;
+  }
+
+  .cal-toggle-row {
+    padding: 4px 7px;
+  }
+
+  .cal-toggle-name,
+  .cal-status-pill {
+    font-size: 11px;
+  }
+
+  .cal-body {
+    flex-direction: column;
+  }
+
+  .cal-month-card {
+    flex: 0 0 39%;
+    min-height: 190px;
+    margin-right: 0;
+    margin-bottom: 7px;
+    padding: 7px 7px 6px;
+    border-radius: 13px;
+  }
+
+  .cal-weekdays-row {
+    margin-bottom: 3px;
+  }
+
+  .cal-weekday-label {
+    font-size: 9px;
+  }
+
+  .cal-week-row:not(:last-child) {
+    margin-bottom: 3px;
+  }
+
+  .cal-cell {
+    padding: 2px;
+    border-radius: 6px;
+  }
+
+  .cal-cell:not(:last-child) {
+    margin-right: 3px;
+  }
+
+  .cal-day-num {
+    min-width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+
+  .cal-lunar-tag,
+  .cal-chip-text,
+  .cal-chip-more {
+    font-size: 8px;
+  }
+
+  .cal-chip {
+    padding: 1px 2px;
+    margin-bottom: 1px;
+  }
+
+  .cal-right-col {
+    flex: 1 1 0;
+  }
+
+  .cal-day-card {
+    padding: 8px 10px;
+    border-radius: 13px;
+  }
+
+  .cal-day-header {
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+  }
+
+  .cal-day-weekday,
+  .cal-day-count,
+  .cal-rel-pill {
+    font-size: 10px;
+  }
+
+  .cal-day-date-title {
+    font-size: 17px;
+  }
+
+  .cal-upnext-bar {
+    min-height: 28px;
+    padding: 4px 7px;
+  }
+
+  .cal-upnext-badge,
+  .cal-upnext-title,
+  .cal-event-time,
+  .cal-event-title,
+  .cal-allday-title {
+    font-size: 11px;
+  }
+
+  .cal-event-item {
+    padding: 6px 8px;
+  }
+
+  .cal-event-loc,
+  .cal-event-cal {
+    font-size: 10px;
+  }
+
+  /* World map and FX cards */
+  .world-content {
+    padding: 12px 0 10px;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .world-header {
+    min-height: 30px;
+    margin-bottom: 5px;
+    padding: 0 46px 0 12px;
+    padding-right: calc(46px + env(safe-area-inset-right));
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .world-title {
+    margin-right: 6px;
+    font-size: 19px;
+  }
+
+  .world-utc-tag {
+    font-size: 10px;
+  }
+
+  .world-header-center {
+    top: auto;
+    right: 46px;
+    bottom: -34px;
+    left: auto;
+    transform: none;
+  }
+
+  .world-map-card {
+    min-height: 0;
+  }
+
+  .world-fx-row {
+    flex: 0 0 90px;
+    margin-top: 6px;
+    padding: 0 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+
+  .world-fx-card,
+  .world-fx-row-compact .world-fx-card {
+    flex: 0 0 142px;
+    padding: 7px 9px;
+    border-radius: 11px;
+  }
+
+  .world-fx-card:not(:last-child),
+  .world-fx-row-compact .world-fx-card:not(:last-child) {
+    margin-right: 7px;
+  }
+
+  .world-fx-pair {
+    font-size: 10px;
+  }
+
+  .world-fx-rate,
+  .world-fx-row-compact .world-fx-rate {
+    font-size: 18px;
+  }
+
+  .world-fx-sub,
+  .world-fx-row-compact .world-fx-sub {
+    font-size: 9px;
+  }
+
+  /* News cards become horizontally swipeable single-feed pages. */
+  .news-content {
+    padding: 12px 46px 12px 12px;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-right: calc(46px + env(safe-area-inset-right));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .news-header {
+    min-height: 30px;
+    margin-bottom: 7px;
+  }
+
+  .news-title {
+    font-size: 20px;
+    margin-right: 6px;
+  }
+
+  .news-date-tag,
+  .news-updated {
+    font-size: 10px;
+  }
+
+  .news-header-center {
+    top: auto;
+    right: 0;
+    bottom: -34px;
+    left: auto;
+    transform: none;
+  }
+
+  .news-grid {
+    margin: 0 -4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+
+  .news-card {
+    flex: 0 0 88%;
+    width: 88%;
+    margin: 0 4px;
+    padding: 10px 11px;
+    border-radius: 13px;
+  }
+
+  .news-card-title {
+    font-size: 11px;
+  }
+
+  .news-item-title,
+  .news-item-zh .news-item-title {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .news-item-meta,
+  .news-featured-meta {
+    font-size: 9px;
+  }
+
+  .news-featured-title {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .news-popover-title {
+    font-size: 16px;
+  }
+
+  .news-popover-body,
+  .news-tldr {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  /* Live streams */
+  .live-streams-page {
+    padding: calc(10px + env(safe-area-inset-top)) 46px calc(8px + env(safe-area-inset-bottom)) 10px;
+  }
+
+  .live-streams-header {
+    align-items: stretch;
+    flex-direction: column;
+    min-height: 0;
+    margin-bottom: 6px;
+  }
+
+  .live-streams-heading h1 {
+    font-size: 19px;
+  }
+
+  .live-streams-heading p {
+    font-size: 10px;
+  }
+
+  .live-streams-controls {
+    justify-content: flex-start;
+    gap: 4px;
+    margin: 6px 0 0;
+  }
+
+  .live-streams-controls > * {
+    margin: 0 4px 3px 0;
+  }
+
+  .live-stream-quality span {
+    margin-right: 4px;
+  }
+
+  .live-stream-control,
+  .live-stream-quality {
+    min-height: 29px;
+    padding: 0 8px;
+    font-size: 10px;
+  }
+
+  .live-stream-quality select {
+    max-width: 60px;
+  }
+
+  .live-stream-grid {
+    min-height: 0;
+  }
+
+  .live-stream-tile {
+    border-radius: 8px;
+  }
+
+  .live-stream-name-overlay {
+    min-height: 27px;
+    padding: 12px 30px 5px 6px;
+    font-size: 10px;
+  }
+
+  .live-stream-sound {
+    right: 4px;
+    bottom: 4px;
+    width: 25px;
+    height: 25px;
+  }
+
+  .live-stream-status-overlay {
+    max-width: calc(100% - 8px);
+    padding: 4px 6px;
+    font-size: 9px;
+  }
+
+  .live-streams-footer {
+    min-height: 18px;
+    margin-top: 4px;
+    font-size: 9px;
+  }
+
+  /* Photos, ambient screen, and passcode */
+  .photo-meta-line,
+  .photo-meta-overlay-single .photo-meta-line {
+    max-width: 100%;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .photo-ambient-time {
+    font-size: 42px;
+  }
+
+  .photo-ambient-temp {
+    font-size: 22px;
+  }
+
+  .ambient-layout {
+    flex-direction: column;
+    justify-content: center;
+    padding: 16px 48px 24px 12px;
+  }
+
+  .ambient-left {
+    margin: 0 0 12px;
+  }
+
+  .ambient-dial {
+    width: 58vw;
+    height: 58vw;
+    max-width: 260px;
+    max-height: 260px;
+  }
+
+  .ambient-right {
+    align-items: center;
+    text-align: center;
+  }
+
+  .ambient-weekday {
+    font-size: 11px;
+  }
+
+  .ambient-day {
+    font-size: 18px;
+  }
+
+  .ambient-weather {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+
+  .ambient-temp {
+    font-size: 44px;
+  }
+
+  .ambient-cond {
+    margin-top: 5px;
+    font-size: 14px;
+  }
+
+  .ambient-sunrise {
+    justify-content: center;
+    margin-top: 12px;
+  }
+
+  .ambient-sunrise-time {
+    font-size: 14px;
+  }
+
+  .ambient-sunrise-in {
+    font-size: 12px;
+  }
+
+  .ambient-hint {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    font-size: 10px;
+  }
+
+  .pin-card {
+    width: 320px;
+    max-width: calc(100% - 32px);
+    padding: 22px 18px 18px;
+  }
+
+  .pin-title {
+    font-size: 22px;
+  }
+
+  .pin-key {
+    width: 58px;
+    height: 58px;
+    font-size: 23px;
+  }
+}
+
+@media (max-width: 420px) {
+  .dashboard-content {
+    padding-right: calc(42px + env(safe-area-inset-right));
+    padding-left: calc(9px + env(safe-area-inset-left));
+  }
+
+  .hero-clock-digits,
+  .weather-slide-multi .hero-clock-digits {
+    font-size: 34px;
+  }
+
+  .hero-clock-colon,
+  .weather-slide-multi .hero-clock-colon {
+    font-size: 30px;
+  }
+
+  .hero-temp,
+  .weather-slide-multi .hero-temp {
+    font-size: 33px;
+  }
+
+  .cal-month-title {
+    font-size: 16px;
+  }
+
+  .stocks-hero-ticker,
+  .stocks-hero-price {
+    font-size: 19px;
+  }
+
+  .news-item-title,
+  .news-item-zh .news-item-title {
+    font-size: 11px;
+  }
+
+  .live-streams-controls {
+    max-width: 100%;
+  }
+}
+
+/* Compact landscape phones: preserve the two-column layouts, but scale type and gutters. */
+@media (max-width: 900px) and (max-height: 500px) {
+  .dashboard-content,
+  .weather-slide .dashboard-content,
+  .weather-slide-multi .dashboard-content,
+  .stocks-content,
+  .cal-content,
+  .news-content {
+    padding-top: calc(7px + env(safe-area-inset-top));
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .hero-clock-digits,
+  .weather-slide-multi .hero-clock-digits {
+    font-size: 56px;
+  }
+
+  .hero-clock-colon,
+  .weather-slide-multi .hero-clock-colon {
+    font-size: 48px;
+  }
+
+  .hero-temp,
+  .weather-slide-multi .hero-temp {
+    font-size: 50px;
+  }
+
+  .insights-band,
+  .weather-slide-multi .insights-band {
+    flex: 1 1 auto;
+  }
+
+  .stocks-chart-card {
+    min-height: 120px;
+  }
+
+  .stock-chart-canvas-area {
+    min-height: 90px;
+  }
+
+  .cal-month-card {
+    min-height: 160px;
+  }
+
+  .live-streams-header {
+    flex-direction: row;
+    align-items: center;
   }
 }

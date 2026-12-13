@@ -16,6 +16,7 @@ func TestParseAndNormalizeCarouselSchedule(t *testing.T) {
 		{Slide: "world", Seconds: 15},
 		{Slide: "news", Seconds: 30},
 		{Slide: "photos", Seconds: 30},
+		{Slide: "streams", Seconds: 180},
 	}
 	if len(cfg.Carousel.Schedule) != len(want) {
 		t.Fatalf("expected %d schedule steps, got %d: %+v", len(want), len(cfg.Carousel.Schedule), cfg.Carousel.Schedule)
@@ -60,7 +61,8 @@ func TestParseAndNormalizeCarouselSchedule(t *testing.T) {
 				{"slide": "photo", "seconds": 45},
 				{"slide": "stock", "seconds": 12},
 				{"slide": "unknown", "seconds": 10},
-				{"slide": "weather", "seconds": 2}
+				{"slide": "weather", "seconds": 2},
+				{"slide": "live", "seconds": 42}
 			]
 		},
 		"photos": {
@@ -75,6 +77,7 @@ func TestParseAndNormalizeCarouselSchedule(t *testing.T) {
 		{Slide: "photos", Seconds: 45},
 		{Slide: "stocks", Seconds: 12},
 		{Slide: "weather", Seconds: 20},
+		{Slide: "streams", Seconds: 42},
 	}
 	if len(customCfg.Carousel.Schedule) != len(wantCustom) {
 		t.Fatalf("expected %d custom steps, got %+v", len(wantCustom), customCfg.Carousel.Schedule)

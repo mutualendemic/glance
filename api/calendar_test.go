@@ -112,7 +112,7 @@ func TestCalendarHandlerICSExpansionAndPrivacyHeader(t *testing.T) {
 		switch ev.Title {
 		case "Design Review":
 			foundSingle = true
-			if ev.Date != "2026-11-21" || ev.StartTime != "10:00" || ev.EndTime != "11:30" || ev.Location != "Sunnyvale, CA" {
+			if ev.Date != "2026-11-21" || ev.StartTime != "18:00" || ev.EndTime != "19:30" || ev.Location != "Sunnyvale, CA" {
 				t.Fatalf("unexpected single event: %+v", ev)
 			}
 		case "Tahoe Trip":

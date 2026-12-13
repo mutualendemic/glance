@@ -22,7 +22,7 @@ interface RefreshConfig {
   dailyReloadHour: number;
 }
 
-type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news';
+type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'streams';
 
 interface SlidesConfig {
   weather?: boolean;
@@ -31,6 +31,7 @@ interface SlidesConfig {
   world?: boolean;
   news?: boolean;
   photos?: boolean;
+  streams?: boolean;
 }
 
 export interface CarouselScheduleStep {
@@ -129,6 +130,12 @@ export interface DailyForecast {
   uvIndexMax: number;
 }
 
+export interface TideEvent {
+  time: string;
+  type: 'high' | 'low';
+  heightM: number;
+}
+
 export interface CityWeather {
   cityId: string;
   utcOffsetSeconds: number;
@@ -154,6 +161,8 @@ export interface CityWeather {
   uvIndex?: number | null;
   hourly: HourlyForecast[];
   daily?: DailyForecast[];
+  tides?: TideEvent[];
+  waveHeightM?: number | null;
 }
 
 export interface WeatherResponse {
@@ -173,6 +182,7 @@ export interface StockQuote {
   label: string;
   name: string;
   format: StockFormat;
+  currency?: string;
   price: number;
   change: number;
   changePct: number;
@@ -373,6 +383,7 @@ export type WeatherKind =
 export interface NewsItem {
   title: string;
   url: string;
+  imageUrl?: string;
   source?: string; // publisher, or the link's domain
   summary?: string;
   publishedMs?: number;

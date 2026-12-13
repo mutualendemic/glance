@@ -109,7 +109,7 @@ export class StockCard extends Component<StockCardProps> {
           {!q.unavailable ? (
             props.metric === 'mcap' ? (
               <span class="stock-pct-badge stock-pct-neutral">
-                {formatMarketCap(q.marketCap)}
+                {formatMarketCap(q.marketCap, q.currency)}
               </span>
             ) : (
               <span
@@ -120,7 +120,7 @@ export class StockCard extends Component<StockCardProps> {
                 }
               >
                 {props.metric === 'abs'
-                  ? formatStockDelta(q.change, q.format)
+                  ? formatStockDelta(q.change, q.format, q.currency)
                   : formatStockPct(q.changePct)}
               </span>
             )
@@ -131,7 +131,7 @@ export class StockCard extends Component<StockCardProps> {
 
         <div class="stock-card-bottom">
           <span class="stock-card-price">
-            {q.unavailable ? '—' : formatStockValue(q.price, q.format)}
+            {q.unavailable ? '—' : formatStockValue(q.price, q.format, q.currency)}
           </span>
           {!q.unavailable ? (
             <MiniSparkline values={q.sparkline} isPositive={isPositive} />

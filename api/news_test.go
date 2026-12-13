@@ -106,6 +106,16 @@ func TestParseNewsFeedFormats(t *testing.T) {
 		t.Fatalf("unexpected Google News item: %+v", it)
 	}
 
+	imageFeed, err := parseNewsFeed([]byte(`<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Images</title>
+		<item><title>Thumbnail</title><link>https://example.com/a</link><media:thumbnail url="https://cdn.example.com/a.jpg" /></item>
+		<item><title>Enclosure</title><link>https://example.com/b</link><enclosure url="https://cdn.example.com/b.png" type="image/png" /></item>
+		<item><title>Description</title><link>https://example.com/c</link><description><![CDATA[<img src="https://cdn.example.com/c.webp" />]]></description></item>
+		</channel></rss>`))
+	if err != nil || len(imageFeed.items) != 3 || imageFeed.items[0].ImageURL != "https://cdn.example.com/a.jpg" ||
+		imageFeed.items[1].ImageURL != "https://cdn.example.com/b.png" || imageFeed.items[2].ImageURL != "https://cdn.example.com/c.webp" {
+		t.Fatalf("expected images from media thumbnail, enclosure and description: %v %+v", err, imageFeed)
+	}
+
 	rdf, err := parseNewsFeed([]byte(testRDF))
 	if err != nil || rdf.title != "DW 中文" || len(rdf.items) != 1 {
 		t.Fatalf("RDF: %v %+v", err, rdf)

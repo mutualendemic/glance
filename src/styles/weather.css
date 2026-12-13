@@ -318,6 +318,132 @@
   min-width: 0;
 }
 
+.insights-celestial {
+  flex: 0.78;
+  min-width: 170px;
+  margin-left: 14px;
+  justify-content: flex-start;
+}
+
+.moon-status-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  margin: 2px 0 10px 0;
+}
+
+.moon-status-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  margin-right: 9px;
+}
+
+.moon-status-disc {
+  fill: rgba(148, 163, 184, 0.3);
+}
+
+.moon-status-lit {
+  fill: #f8fafc;
+}
+
+.moon-status-copy {
+  min-width: 0;
+}
+
+.wave-height-row {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 9px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.wave-height-row strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.moon-status-name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moon-status-detail {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tides-heading {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.tides-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tide-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tide-type {
+  min-width: 27px;
+  font-weight: 700;
+}
+
+.tide-high {
+  color: #7dd3fc;
+}
+
+.tide-low {
+  color: var(--text-muted);
+}
+
+.tide-time {
+  color: var(--text-secondary);
+}
+
+.tide-height {
+  color: var(--text-muted);
+}
+
+.tides-unavailable {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.tides-source {
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
 .insights-header {
   display: flex;
   flex-direction: row;

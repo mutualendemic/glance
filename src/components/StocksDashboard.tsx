@@ -26,7 +26,8 @@ import { StockCard } from './StockCard';
 import { StockLogo } from './StockLogo';
 import { readStorage, readStorageJSON, writeStorage, writeStorageJSON } from '../utils/storage';
 
-export var STOCKS_STORAGE_KEY = 'glance:lastStocks:v1';
+export var STOCKS_STORAGE_KEY = 'glance:lastStocks:v6';
+var STOCK_AUTO_ROTATE_MS = 30 * 1000;
 
 interface StocksDashboardProps {
   isActive: boolean;
@@ -81,7 +82,9 @@ export function StocksDashboard(props: StocksDashboardProps) {
   var initialCache = initialCacheRef.current;
 
   var _heroState = useState<StockHero | null>(function () {
-    return initialCache ? initialCache.hero : null;
+    return initialCache && initialCache.hero && initialCache.hero.symbol === defaultSymbol
+      ? initialCache.hero
+      : null;
   });
   var hero = _heroState[0];
   var setHero = _heroState[1];
@@ -93,7 +96,7 @@ export function StocksDashboard(props: StocksDashboardProps) {
   var setQuotes = _quotesState[1];
 
   var _symbolState = useState<string>(function () {
-    return initialCache && initialCache.hero ? initialCache.hero.symbol : defaultSymbol;
+    return defaultSymbol;
   });
   var selectedSymbol = _symbolState[0];
   var setSelectedSymbol = _symbolState[1];
@@ -336,6 +339,24 @@ export function StocksDashboard(props: StocksDashboardProps) {
     fetchStocks(sym, selectedRange, true, true);
   }
 
+  // Cycle the hero chart through the watchlist while the Stocks slide is visible.
+  useEffect(
+    function () {
+      if (!props.isActive || quotes.length < 2) return;
+      var timer = window.setInterval(function () {
+        var currentIndex = quotes.findIndex(function (quote) {
+          return quote.symbol === selectedSymbolRef.current;
+        });
+        var next = quotes[(currentIndex + 1 + quotes.length) % quotes.length];
+        if (next) handleSelectSymbol(next.symbol);
+      }, STOCK_AUTO_ROTATE_MS);
+      return function () {
+        window.clearInterval(timer);
+      };
+    },
+    [props.isActive, quotes]
+  );
+
   function handleSelectRange(rng: StockRange) {
     if (rng === selectedRange) return;
     setScrubPoint(null);
@@ -501,9 +522,9 @@ export function StocksDashboard(props: StocksDashboardProps) {
                   }
                 >
                   {props.cardMetric === 'mcap' && !scrubPoint ? (
-                    <span>{formatMarketCap(heroMarketCap)}</span>
+                    <span>{formatMarketCap(heroMarketCap, hero.currency)}</span>
                   ) : props.cardMetric === 'abs' ? (
-                    <span>{formatStockDelta(displayChange, hero.format)}</span>
+                    <span>{formatStockDelta(displayChange, hero.format, hero.currency)}</span>
                   ) : (
                     <span>{formatStockPct(displayChangePct)}</span>
                   )}
@@ -520,12 +541,12 @@ export function StocksDashboard(props: StocksDashboardProps) {
                     <span>
                       {hero.range.toUpperCase()} Low{' '}
                       <span class="stocks-meta-val">
-                        {formatStockValue(rangeLow, hero.format)}
+                        {formatStockValue(rangeLow, hero.format, hero.currency)}
                       </span>
                       <span class="hero-meta-sep">·</span>
                       High{' '}
                       <span class="stocks-meta-val">
-                        {formatStockValue(rangeHigh, hero.format)}
+                        {formatStockValue(rangeHigh, hero.format, hero.currency)}
                       </span>
                     </span>
                   ) : null}
@@ -536,7 +557,7 @@ export function StocksDashboard(props: StocksDashboardProps) {
                       ) : null}
                       Cap{' '}
                       <span class="stocks-meta-val">
-                        {formatMarketCap(heroMarketCap)}
+                        {formatMarketCap(heroMarketCap, hero.currency)}
                       </span>
                     </span>
                   ) : null}
@@ -590,6 +611,7 @@ export function StocksDashboard(props: StocksDashboardProps) {
                 points={hero.points}
                 baseline={hero.baseline}
                 format={hero.format}
+                currency={hero.currency}
                 range={hero.range}
                 timeFormat={props.timeFormat}
                 isPositive={isPositive}

@@ -37,6 +37,7 @@ type NewsFeedConfig struct {
 type NewsItem struct {
 	Title       string `json:"title"`
 	URL         string `json:"url"`
+	ImageURL    string `json:"imageUrl,omitempty"`
 	Source      string `json:"source,omitempty"` // publisher (RSS <source>) or the link's domain
 	Summary     string `json:"summary,omitempty"`
 	PublishedMs int64  `json:"publishedMs,omitempty"`
@@ -77,6 +78,7 @@ var (
 	newsTagRe        = regexp.MustCompile(`<[^>]*>`)
 	newsWhitespaceRe = regexp.MustCompile(`\s+`)
 	newsImageURLRe   = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|avif)(\?.*)?$`)
+	newsImageSrcRe   = regexp.MustCompile(`(?i)<img\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)`)
 )
 
 type newsCacheEntry struct {
@@ -269,8 +271,20 @@ type feedEntry struct {
 	Links []struct {
 		Href string `xml:"href,attr"`
 		Rel  string `xml:"rel,attr"`
+		Type string `xml:"type,attr"`
 		Text string `xml:",chardata"`
 	} `xml:"link"`
+	Enclosures []struct {
+		URL  string `xml:"url,attr"`
+		Type string `xml:"type,attr"`
+	} `xml:"enclosure"`
+	MediaContent []struct {
+		URL  string `xml:"url,attr"`
+		Type string `xml:"type,attr"`
+	} `xml:"content"`
+	MediaThumbnails []struct {
+		URL string `xml:"url,attr"`
+	} `xml:"thumbnail"`
 	PubDate     string `xml:"pubDate"`
 	Date        string `xml:"date"`
 	Published   string `xml:"published"`
@@ -341,6 +355,41 @@ func parseNewsFeed(body []byte) (parsedNewsFeed, error) {
 	return out, nil
 }
 
+func newsImageURL(e feedEntry) string {
+	candidates := make([]string, 0, len(e.MediaThumbnails)+len(e.MediaContent)+len(e.Enclosures)+1)
+	for _, image := range e.MediaThumbnails {
+		candidates = append(candidates, image.URL)
+	}
+	for _, image := range e.MediaContent {
+		if strings.HasPrefix(strings.ToLower(image.Type), "image/") || image.Type == "" || newsImageURLRe.MatchString(image.URL) {
+			candidates = append(candidates, image.URL)
+		}
+	}
+	for _, image := range e.Enclosures {
+		if strings.HasPrefix(strings.ToLower(image.Type), "image/") || newsImageURLRe.MatchString(image.URL) {
+			candidates = append(candidates, image.URL)
+		}
+	}
+	for _, link := range e.Links {
+		if strings.EqualFold(link.Rel, "enclosure") && (strings.HasPrefix(strings.ToLower(link.Type), "image/") || newsImageURLRe.MatchString(link.Href)) {
+			candidates = append(candidates, link.Href)
+		}
+	}
+	for _, raw := range []string{e.Description, e.Summary} {
+		match := newsImageSrcRe.FindStringSubmatch(raw)
+		if len(match) > 1 {
+			candidates = append(candidates, html.UnescapeString(match[1]))
+		}
+	}
+	for _, candidate := range candidates {
+		candidate = strings.TrimSpace(candidate)
+		if isHTTPURL(candidate) {
+			return candidate
+		}
+	}
+	return ""
+}
+
 func newsItemFromEntry(e feedEntry) (NewsItem, bool) {
 	title := cleanFeedText(e.Title)
 	link := ""
@@ -378,7 +427,13 @@ func newsItemFromEntry(e feedEntry) (NewsItem, bool) {
 		summary = string([]rune(summary)[:newsSummaryRunes]) + "…"
 	}
 
-	item := NewsItem{Title: title, URL: link, Source: source, Summary: summary}
+	item := NewsItem{
+		Title:    title,
+		URL:      link,
+		ImageURL: newsImageURL(e),
+		Source:   source,
+		Summary:  summary,
+	}
 	if t, ok := parseFeedTime(firstNonEmpty(e.PubDate, e.Published, e.Date, e.Updated)); ok {
 		item.PublishedMs = t.UnixMilli()
 	}

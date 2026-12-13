@@ -38,16 +38,19 @@ import { WORLD_STORAGE_KEY, WorldDashboard } from './components/WorldDashboard';
 import { PasscodeGate } from './components/PasscodeGate';
 import { RotateCountdown } from './components/RotateCountdown';
 import { AmbientScreen } from './components/AmbientScreen';
+import { LiveStreamsDashboard } from './components/LiveStreamsDashboard';
 
 var WEATHER_STORAGE_KEY = 'glance:lastDashboard:v1';
 var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
 var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
-// Slide order (top to bottom): weather, stocks, calendar, world, news, photos
+var LIGHT_TEMPLATE_STORAGE_KEY = 'glance:lightTemplate:v1';
+// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, streams
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
-var TOTAL_SLIDES = 6;
+var STREAMS_SLIDE = 6;
+var TOTAL_SLIDES = 7;
 
 
 interface ResolvedRotationStep {
@@ -66,6 +69,7 @@ var DEFAULT_ROTATION_SCHEDULE: ResolvedRotationStep[] = [
   { slide: 3, seconds: 15 }, // world
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
   { slide: NEWS_SLIDE, seconds: 30 }, // news
+  { slide: STREAMS_SLIDE, seconds: 180 }, // live-stream matrix (three channel groups)
 ];
 
 function slideNameToIndex(name: string): number {
@@ -76,6 +80,7 @@ function slideNameToIndex(name: string): number {
   if (lower === 'world' || lower === 'map') return 3;
   if (lower === 'news' || lower === 'headlines') return NEWS_SLIDE;
   if (lower === 'photos' || lower === 'photo') return PHOTOS_SLIDE;
+  if (lower === 'streams' || lower === 'stream' || lower === 'live' || lower === 'tv') return STREAMS_SLIDE;
   return -1;
 }
 
@@ -87,6 +92,7 @@ function resolveEnabledSlides(
     world?: boolean;
     news?: boolean;
     photos?: boolean;
+    streams?: boolean;
   } | undefined
 ): { [idx: number]: boolean } {
   var map: { [idx: number]: boolean } = {
@@ -96,6 +102,7 @@ function resolveEnabledSlides(
     3: !raw || raw.world !== false,
     4: !raw || raw.news !== false,
     5: !raw || raw.photos !== false,
+    6: !raw || raw.streams !== false,
   };
   var anyOn = false;
   for (var i = 0; i < TOTAL_SLIDES; i++) {
@@ -494,6 +501,12 @@ function DashboardShell(props: DashboardShellProps) {
   });
   var animEnabled = _animState[0];
   var setAnimEnabled = _animState[1];
+
+  var _lightTemplateState = useState<boolean>(function () {
+    return readStorage(LIGHT_TEMPLATE_STORAGE_KEY) === 'true';
+  });
+  var lightTemplate = _lightTemplateState[0];
+  var setLightTemplate = _lightTemplateState[1];
 
   var _stockMetricState = useState<StockCardMetric>(function () {
     return readStoredStockMetric();
@@ -1203,6 +1216,9 @@ function DashboardShell(props: DashboardShellProps) {
   } else {
     topThemeColor = '#0b1322';
   }
+  if (lightTemplate && !ambientVisible && activeSlide !== PHOTOS_SLIDE) {
+    topThemeColor = '#edf2f8';
+  }
   useEffect(
     function () {
       setThemeColorMeta(topThemeColor);
@@ -1218,6 +1234,12 @@ function DashboardShell(props: DashboardShellProps) {
     var next = !animEnabled;
     setAnimEnabled(next);
     writeStoredAnimEnabled(next);
+  }
+
+  function handleToggleLightTemplate() {
+    var next = !lightTemplate;
+    setLightTemplate(next);
+    writeStorage(LIGHT_TEMPLATE_STORAGE_KEY, String(next));
   }
 
   function handleSelectStockMetric(metric: StockCardMetric) {
@@ -1333,6 +1355,9 @@ function DashboardShell(props: DashboardShellProps) {
   }
 
   var rootClass = 'dashboard-root';
+  if (lightTemplate) {
+    rootClass += ' light-template';
+  }
   if (isReady) {
     rootClass += ' dashboard-ready';
   }
@@ -1401,6 +1426,8 @@ function DashboardShell(props: DashboardShellProps) {
                       units={units}
                       isRefreshing={isRefreshing}
                       onToggleAnim={handleToggleAnim}
+                      lightTemplate={lightTemplate}
+                      onToggleLightTemplate={handleToggleLightTemplate}
                       onToggleUnits={handleToggleUnits}
                       onRefresh={handleRefresh}
                     />
@@ -1409,6 +1436,8 @@ function DashboardShell(props: DashboardShellProps) {
                 <InsightsBand
                   weather={activeWeather}
                   units={units}
+                  timeFormat={timeFormat}
+                  moonPhase={moonPhase}
                 />
               </div>
             ) : (
@@ -1490,6 +1519,8 @@ function DashboardShell(props: DashboardShellProps) {
                 isRefreshing={isRefreshing}
                 showAnim={false}
                 showUnits={false}
+                lightTemplate={lightTemplate}
+                onToggleLightTemplate={handleToggleLightTemplate}
                 stockMetric={stockMetric}
                 onSelectStockMetric={handleSelectStockMetric}
                 onRefresh={handleRefresh}
@@ -1576,6 +1607,15 @@ function DashboardShell(props: DashboardShellProps) {
             homeWeather={cities.length > 0 ? weatherById[cities[0].id] : undefined}
             isRefreshing={isRefreshing}
             onRefresh={handleRefresh}
+            onUnauthorized={props.onUnauthorized}
+          />
+        </section>
+        ) : null}
+        {/* Slide 6: Live HLS stream matrix */}
+        {enabledSlides[STREAMS_SLIDE] ? (
+        <section class="carousel-slide" aria-hidden={activeSlide !== STREAMS_SLIDE}>
+          <LiveStreamsDashboard
+            isActive={activeSlide === STREAMS_SLIDE && !ambientVisible}
             onUnauthorized={props.onUnauthorized}
           />
         </section>
@@ -1834,6 +1874,46 @@ function DashboardShell(props: DashboardShellProps) {
             <rect x="3" y="4" width="18" height="16" rx="2.5" />
             <circle cx="8.5" cy="9.5" r="1.5" />
             <path d="M21 15.5l-5-5L5 20" />
+          </svg>
+        </button>
+        ) : null}
+
+        {enabledSlides[STREAMS_SLIDE] ? (
+        <button
+          type="button"
+          class={
+            activeSlide === STREAMS_SLIDE
+              ? isRotatePaused
+                ? 'rail-btn rail-btn-active rail-btn-paused'
+                : 'rail-btn rail-btn-active'
+              : 'rail-btn'
+          }
+          onClick={function () {
+            handleManualSlideSelect(STREAMS_SLIDE);
+          }}
+          title={
+            activeSlide === STREAMS_SLIDE && isRotatePaused
+              ? 'Live streams (auto-rotate paused)'
+              : 'Live streams dashboard'
+          }
+          aria-label="Live streams dashboard"
+          aria-current={activeSlide === STREAMS_SLIDE ? 'page' : undefined}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="ctrl-svg"
+            aria-hidden="true"
+          >
+            <rect x="3" y="7" width="18" height="13" rx="2" />
+            <path d="M8 7l3-4h2l3 4" />
+            <path d="M10 11l5 3-5 3z" fill="currentColor" stroke="none" />
           </svg>
         </button>
         ) : null}

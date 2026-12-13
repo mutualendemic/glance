@@ -63,6 +63,7 @@ type StockQuote struct {
 	Label       string    `json:"label"`
 	Name        string    `json:"name"`
 	Format      string    `json:"format"`
+	Currency    string    `json:"currency,omitempty"`
 	Price       float64   `json:"price"`
 	Change      float64   `json:"change"`
 	ChangePct   float64   `json:"changePct"`
@@ -323,6 +324,9 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 		for i, sc := range symbols {
 			if res, ok := sparkMap[strings.ToUpper(sc.Symbol)]; ok && hasValidPoints(res) {
 				quotes[i] = buildStockQuote(sc, normRange, res)
+				if meta, ok := quoteMeta[strings.ToUpper(sc.Symbol)]; ok && meta.Currency != "" {
+					quotes[i].Currency = meta.Currency
+				}
 			} else {
 				missingIdx = append(missingIdx, i)
 			}
@@ -393,6 +397,15 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 			auth.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("failed to fetch stocks: %v", heroErr))
 			return
 		}
+	}
+
+	if usdToEURRate, rateErr := fetchUSDToEURRate(); rateErr == nil {
+		convertStockHeroToEUR(hero, usdToEURRate)
+		for i := range quotes {
+			convertStockQuoteToEUR(&quotes[i], usdToEURRate)
+		}
+	} else {
+		log.Printf("[stocks/fx] USD-to-EUR conversion unavailable: %v", rateErr)
 	}
 
 	marketHours := isUSMarketHoursNow(time.Now().UTC())
@@ -787,6 +800,7 @@ func buildStockQuote(cfg config.StockSymbolConfig, normRange string, res *yfChar
 		Label:     cfg.Label,
 		Name:      name,
 		Format:    cfg.Format,
+		Currency:  res.Meta.Currency,
 		Price:     price,
 		Change:    change,
 		ChangePct: changePct,
@@ -1101,6 +1115,7 @@ func isUSMarketHoursNow(nowUTC time.Time) bool {
 
 type yfQuoteMetaItem struct {
 	Symbol                  string  `json:"symbol"`
+	Currency                string  `json:"currency"`
 	MarketState             string  `json:"marketState"`
 	MarketCap               float64 `json:"marketCap"`
 	RegularMarketTime       int64   `json:"regularMarketTime"`
@@ -1228,7 +1243,7 @@ func fetchYahooQuoteMetaCached(symbols []string) map[string]yfQuoteMetaItem {
 
 		params := url.Values{}
 		params.Set("symbols", strings.Join(symbols, ","))
-		params.Set("fields", "marketCap,marketState,regularMarketTime,earningsTimestamp,earningsTimestampStart,preMarketPrice,preMarketChange,preMarketChangePercent,postMarketPrice,postMarketChange,postMarketChangePercent")
+		params.Set("fields", "currency,marketCap,marketState,regularMarketTime,earningsTimestamp,earningsTimestampStart,preMarketPrice,preMarketChange,preMarketChangePercent,postMarketPrice,postMarketChange,postMarketChangePercent")
 		params.Set("crumb", crumb)
 		qs := params.Encode()
 

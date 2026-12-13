@@ -1,5 +1,6 @@
-import type { CityWeather, TempUnit } from '../types';
-import { formatWeekdayFromISO } from '../utils/time';
+import type { CityWeather, TempUnit, TimeFormat } from '../types';
+import { formatHourlyLabel, formatWeekdayFromISO } from '../utils/time';
+import { buildMoonLitPath, describeMoonPhase } from '../utils/astronomy';
 import {
   describeAQI,
   describeDewPoint,
@@ -17,6 +18,8 @@ import { WeatherIcon } from './WeatherIcon';
 interface InsightsBandProps {
   weather: CityWeather | undefined;
   units: TempUnit;
+  timeFormat: TimeFormat;
+  moonPhase: number;
 }
 
 export function InsightsBand(props: InsightsBandProps) {
@@ -65,6 +68,8 @@ export function InsightsBand(props: InsightsBandProps) {
   );
   var conditionsSummary = formatConditionsSummary(weather, props.units);
   var weekOutlook = formatWeekOutlook(daily, props.units);
+  var moon = describeMoonPhase(props.moonPhase);
+  var tides = weather.tides ? weather.tides.slice(0, 3) : [];
 
   return (
     <section class="insights-band" aria-label="5-day forecast and air conditions">
@@ -242,6 +247,53 @@ export function InsightsBand(props: InsightsBandProps) {
             ) : null}
           </div>
         </div>
+      </div>
+
+      <div class="insights-card insights-celestial">
+        <div class="insights-header">
+          <span class="insights-title">Moon &amp; Tides</span>
+        </div>
+        <div class="moon-status-row">
+          <svg class="moon-status-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="20" class="moon-status-disc" />
+            <g transform="translate(24 24)">
+              <path d={buildMoonLitPath(props.moonPhase, 20)} class="moon-status-lit" />
+            </g>
+          </svg>
+          <div class="moon-status-copy">
+            <div class="moon-status-name">{moon.name}</div>
+            <div class="moon-status-detail">
+              {moon.illuminationPct}% illuminated · {moon.tideLabel}
+            </div>
+          </div>
+        </div>
+        <div class="wave-height-row">
+          <span>Wave height</span>
+          <strong>
+            {typeof weather.waveHeightM === 'number'
+              ? weather.waveHeightM.toFixed(1) + ' m'
+              : '—'}
+          </strong>
+        </div>
+        <div class="tides-heading">NEXT TIDES</div>
+        {tides.length > 0 ? (
+          <div class="tides-list">
+            {tides.map(function (tide, idx) {
+              return (
+                <div class="tide-row" key={tide.time + '-' + tide.type + '-' + String(idx)}>
+                  <span class={tide.type === 'high' ? 'tide-type tide-high' : 'tide-type tide-low'}>
+                    {tide.type === 'high' ? 'High' : 'Low'}
+                  </span>
+                  <span class="tide-time">{formatHourlyLabel(tide.time, props.timeFormat)}</span>
+                  <span class="tide-height">{tide.heightM.toFixed(1)} m</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div class="tides-unavailable">Tide forecast unavailable</div>
+        )}
+        <div class="tides-source">Modelled sea level and waves · metres</div>
       </div>
     </section>
   );
