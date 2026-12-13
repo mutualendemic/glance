@@ -12,7 +12,8 @@
 @import './photos.css';     /* Photos collage slide */
 @import './world.css';      /* World map & FX slide */
 @import './news.css';       /* Headlines slide: configurable RSS feeds */
-@import './streams.css';    /* Live HLS stream matrix */
+@import './streams.css';    /* Public live HLS stream matrix */
+@import './xtream.css';     /* Xtream live TV and EPG */
 @import './ambient.css';    /* Night ambient mode: analog clock + weather + time to sunrise */
 @import './light-template.css'; /* Optional per-device light palette */
 @import './responsive.css'; /* Cross-slide max-height overrides (iPad mini 6, short landscapes) */

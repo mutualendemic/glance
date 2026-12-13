@@ -23,7 +23,8 @@
     "world": true,
     "news": true,
     "photos": true,
-    "streams": true
+    "streams": true,
+    "xtream": true
   },
   "carousel": {
     "autoRotate": true,
@@ -36,7 +37,8 @@
       { "slide": "world", "seconds": 15 },
       { "slide": "news", "seconds": 30 },
       { "slide": "photos", "seconds": 30 },
-      { "slide": "streams", "seconds": 180 }
+      { "slide": "streams", "seconds": 180 },
+      { "slide": "xtream", "seconds": 180 }
     ]
   },
   "calendar": {

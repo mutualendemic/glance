@@ -150,3 +150,69 @@
 .dashboard-root.light-template .world-graticule line {
   stroke: rgba(20, 63, 89, 0.22);
 }
+
+.dashboard-root.light-template .xtream-page {
+  background: radial-gradient(ellipse at 50% 0%, #ffffff 0%, #f0f5fb 68%, #e8eff7 100%);
+  color: #1e293b;
+}
+
+.dashboard-root.light-template .xtream-header h1,
+.dashboard-root.light-template .xtream-epg-heading h2,
+.dashboard-root.light-template .xtream-player-heading h2,
+.dashboard-root.light-template .xtream-notice h2 {
+  color: #17263d;
+}
+
+.dashboard-root.light-template .xtream-header p,
+.dashboard-root.light-template .xtream-player-footer,
+.dashboard-root.light-template .xtream-epg-heading > span,
+.dashboard-root.light-template .xtream-channel-number {
+  color: #64748b;
+}
+
+.dashboard-root.light-template .xtream-channel-panel,
+.dashboard-root.light-template .xtream-player-card,
+.dashboard-root.light-template .xtream-epg-card {
+  border-color: rgba(51, 65, 85, 0.14);
+  background: rgba(255, 255, 255, 0.84);
+}
+
+.dashboard-root.light-template .xtream-channel {
+  border-bottom-color: rgba(51, 65, 85, 0.08);
+  color: #24364e;
+}
+
+.dashboard-root.light-template .xtream-channel-active {
+  background: rgba(14, 165, 233, 0.1);
+}
+
+.dashboard-root.light-template .xtream-category-control,
+.dashboard-root.light-template .xtream-search,
+.dashboard-root.light-template .xtream-action {
+  border-color: rgba(51, 65, 85, 0.18);
+  background: rgba(255, 255, 255, 0.9);
+  color: #24364e;
+}
+
+.dashboard-root.light-template .xtream-category-control select,
+.dashboard-root.light-template .xtream-category-control option {
+  color: #24364e;
+}
+
+.dashboard-root.light-template .xtream-program {
+  background: rgba(226, 232, 240, 0.54);
+}
+
+.dashboard-root.light-template .xtream-program-current {
+  background: rgba(14, 165, 233, 0.09);
+}
+
+.dashboard-root.light-template .xtream-program h3,
+.dashboard-root.light-template .xtream-notice,
+.dashboard-root.light-template .xtream-empty {
+  color: #334155;
+}
+
+.dashboard-root.light-template .xtream-program p {
+  color: #52657e;
+}

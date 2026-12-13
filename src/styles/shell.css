@@ -35,6 +35,8 @@
   flex-direction: column;
   align-items: center;
   width: 40px;
+  max-height: 86vh;
+  overflow-y: auto;
   padding: 6px 0;
   border-radius: 999px;
   background-color: rgba(28, 46, 82, 0.38);
@@ -105,6 +107,15 @@
 .carousel-rail-light .rail-btn-active {
   color: rgba(12, 24, 46, 0.96);
   background-color: rgba(15, 38, 74, 0.14);
+}
+
+.rail-separator {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 1px;
+  margin: 4px 0 5px;
+  background: currentColor;
+  opacity: 0.3;
 }
 
 .rail-btn-paused {

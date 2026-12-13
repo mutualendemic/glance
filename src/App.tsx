@@ -39,6 +39,7 @@ import { PasscodeGate } from './components/PasscodeGate';
 import { RotateCountdown } from './components/RotateCountdown';
 import { AmbientScreen } from './components/AmbientScreen';
 import { LiveStreamsDashboard } from './components/LiveStreamsDashboard';
+import { XtreamDashboard } from './components/XtreamDashboard';
 
 var WEATHER_STORAGE_KEY = 'glance:lastDashboard:v1';
 var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
@@ -46,11 +47,12 @@ var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
 var LIGHT_TEMPLATE_STORAGE_KEY = 'glance:lightTemplate:v1';
-// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, streams
+// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, streams, Xtream
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
 var STREAMS_SLIDE = 6;
-var TOTAL_SLIDES = 7;
+var XTREAM_SLIDE = 7;
+var TOTAL_SLIDES = 8;
 
 
 interface ResolvedRotationStep {
@@ -69,7 +71,8 @@ var DEFAULT_ROTATION_SCHEDULE: ResolvedRotationStep[] = [
   { slide: 3, seconds: 15 }, // world
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
   { slide: NEWS_SLIDE, seconds: 30 }, // news
-  { slide: STREAMS_SLIDE, seconds: 180 }, // live-stream matrix (three channel groups)
+  { slide: STREAMS_SLIDE, seconds: 180 }, // M3UPT live-stream matrix
+  { slide: XTREAM_SLIDE, seconds: 180 }, // Xtream live TV and EPG
 ];
 
 function slideNameToIndex(name: string): number {
@@ -81,6 +84,7 @@ function slideNameToIndex(name: string): number {
   if (lower === 'news' || lower === 'headlines') return NEWS_SLIDE;
   if (lower === 'photos' || lower === 'photo') return PHOTOS_SLIDE;
   if (lower === 'streams' || lower === 'stream' || lower === 'live' || lower === 'tv') return STREAMS_SLIDE;
+  if (lower === 'xtream' || lower === 'xcodes') return XTREAM_SLIDE;
   return -1;
 }
 
@@ -93,6 +97,7 @@ function resolveEnabledSlides(
     news?: boolean;
     photos?: boolean;
     streams?: boolean;
+    xtream?: boolean;
   } | undefined
 ): { [idx: number]: boolean } {
   var map: { [idx: number]: boolean } = {
@@ -103,6 +108,7 @@ function resolveEnabledSlides(
     4: !raw || raw.news !== false,
     5: !raw || raw.photos !== false,
     6: !raw || raw.streams !== false,
+    7: !raw || raw.xtream !== false,
   };
   var anyOn = false;
   for (var i = 0; i < TOTAL_SLIDES; i++) {
@@ -568,6 +574,9 @@ function DashboardShell(props: DashboardShellProps) {
   var _rotatePausedState = useState<boolean>(false);
   var isRotatePaused = _rotatePausedState[0];
   var setIsRotatePaused = _rotatePausedState[1];
+  var _carouselHoldState = useState<boolean>(false);
+  var carouselHold = _carouselHoldState[0];
+  var setCarouselHold = _carouselHoldState[1];
 
   var _rotateTargetState = useState<number>(0);
   var rotateTargetMs = _rotateTargetState[0];
@@ -668,8 +677,18 @@ function DashboardShell(props: DashboardShellProps) {
   }
 
   function handleManualSlideSelect(nextSlide: number) {
+    setCarouselHold(false);
     recordUserActivity();
     setActiveSlide(nextSlide);
+  }
+
+  function toggleCarouselHold() {
+    var nextPaused = !carouselHold;
+    setCarouselHold(nextPaused);
+    manualPauseUntilRef.current = 0;
+    setPauseBump(function (n) { return n + 1; });
+    setIsRotatePaused(nextPaused);
+    setRotateTargetMs(0);
   }
 
   // Treat any user interaction on any dashboard (tap, click, swipe, scroll, scrub) as activity (pauses auto-rotate & resets idle timers)
@@ -751,10 +770,12 @@ function DashboardShell(props: DashboardShellProps) {
         recordUserActivity();
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+        setCarouselHold(false);
         setActiveSlide(function (prev) {
           return prev < TOTAL_SLIDES - 1 ? prev + 1 : prev;
         });
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+        setCarouselHold(false);
         setActiveSlide(function (prev) {
           return prev > 0 ? prev - 1 : prev;
         });
@@ -1015,6 +1036,11 @@ function DashboardShell(props: DashboardShellProps) {
         setRotateTargetMs(0);
         return;
       }
+      if (carouselHold) {
+        setIsRotatePaused(true);
+        setRotateTargetMs(0);
+        return;
+      }
 
       // Keep schedule index aligned with activeSlide (searching forward on manual jumps)
       var curIdx = scheduleIdxRef.current % schedule.length;
@@ -1076,7 +1102,7 @@ function DashboardShell(props: DashboardShellProps) {
         }
       };
     },
-    [autoRotate, ambientVisible, rotateIntervalSec, rotationScheduleKey, manualPauseSec, activeSlide, pauseBump]
+    [autoRotate, ambientVisible, rotateIntervalSec, rotationScheduleKey, manualPauseSec, activeSlide, pauseBump, carouselHold]
   );
 
   var activeCity = homeCity;
@@ -1620,6 +1646,14 @@ function DashboardShell(props: DashboardShellProps) {
           />
         </section>
         ) : null}
+        {enabledSlides[XTREAM_SLIDE] ? (
+        <section class="carousel-slide" aria-hidden={activeSlide !== XTREAM_SLIDE}>
+          <XtreamDashboard
+            isActive={activeSlide === XTREAM_SLIDE && !ambientVisible}
+            onUnauthorized={props.onUnauthorized}
+          />
+        </section>
+        ) : null}
       </div>
 
       {/* Vertical side rail dashboard switcher + minimalist auto-rotate countdown pill */}
@@ -1916,6 +1950,51 @@ function DashboardShell(props: DashboardShellProps) {
             <path d="M10 11l5 3-5 3z" fill="currentColor" stroke="none" />
           </svg>
         </button>
+        ) : null}
+        {enabledSlides[XTREAM_SLIDE] ? (
+        <button
+          type="button"
+          class={
+            activeSlide === XTREAM_SLIDE
+              ? isRotatePaused
+                ? 'rail-btn rail-btn-active rail-btn-paused'
+                : 'rail-btn rail-btn-active'
+              : 'rail-btn'
+          }
+          onClick={function () { handleManualSlideSelect(XTREAM_SLIDE); }}
+          title={activeSlide === XTREAM_SLIDE && isRotatePaused ? 'Xtream live TV and EPG (auto-rotate paused)' : 'Xtream live TV and EPG'}
+          aria-label="Xtream live TV and EPG"
+          aria-current={activeSlide === XTREAM_SLIDE ? 'page' : undefined}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ctrl-svg" aria-hidden="true">
+            <rect x="3" y="7" width="18" height="13" rx="2" />
+            <path d="M8 7l3-4h2l3 4M10 12h4M10 16h4" />
+          </svg>
+        </button>
+        ) : null}
+        {autoRotate ? (
+        <>
+          <div class="rail-separator" aria-hidden="true" />
+          <button
+            type="button"
+            class={carouselHold ? 'rail-btn rail-btn-paused' : 'rail-btn'}
+            onClick={toggleCarouselHold}
+            title={carouselHold ? 'Resume dashboard auto-rotation' : 'Pause dashboard auto-rotation'}
+            aria-label={carouselHold ? 'Resume dashboard auto-rotation' : 'Pause dashboard auto-rotation'}
+            aria-pressed={carouselHold}
+          >
+            {carouselHold ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" class="ctrl-svg" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" class="ctrl-svg" aria-hidden="true">
+                <rect x="6" y="4" width="4.5" height="16" rx="1" />
+                <rect x="13.5" y="4" width="4.5" height="16" rx="1" />
+              </svg>
+            )}
+          </button>
+        </>
         ) : null}
         </nav>
 
