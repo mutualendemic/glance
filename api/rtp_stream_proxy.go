@@ -18,6 +18,15 @@ var (
 	rtpRangeRe         = regexp.MustCompile(`^bytes=[0-9]+-[0-9]*$`)
 )
 
+func rtpProxyRequestPath(r *http.Request) string {
+	if r.URL.Path == "/api/rtp_stream_proxy" {
+		if assetPath := strings.TrimPrefix(r.URL.Query().Get("rtp_path"), "/"); assetPath != "" {
+			return "/api/streams/rtp/" + assetPath
+		}
+	}
+	return r.URL.Path
+}
+
 // RTPDASHProxyHandler proxies only the allow-listed RTP DASH channels.
 // This keeps the upstream playlist's required user-agent server-side and avoids
 // exposing a general-purpose URL proxy to clients.
@@ -30,7 +39,7 @@ func RTPDASHProxyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	path := strings.TrimPrefix(r.URL.Path, "/api/streams/rtp/")
+	path := strings.TrimPrefix(rtpProxyRequestPath(r), "/api/streams/rtp/")
 	parts := strings.SplitN(path, "/", 2)
 	if len(parts) != 2 {
 		auth.WriteJSONError(w, http.StatusNotFound, "RTP stream asset not found")

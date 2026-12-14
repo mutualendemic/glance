@@ -39,7 +39,36 @@ func applyUserSettings(cfg config.DashboardConfig, settings userdata.Settings) c
 	cfg.TimeFormat = settings.TimeFormat
 	cfg.Cities = settings.Cities
 	cfg.Stocks = settings.Stocks
+	cfg.Slides = mergeSlideSettings(cfg.Slides, settings.Slides)
 	return cfg
+}
+
+func mergeSlideSettings(base, overrides config.SlidesConfig) config.SlidesConfig {
+	if overrides.Weather != nil {
+		base.Weather = overrides.Weather
+	}
+	if overrides.Stocks != nil {
+		base.Stocks = overrides.Stocks
+	}
+	if overrides.Calendar != nil {
+		base.Calendar = overrides.Calendar
+	}
+	if overrides.World != nil {
+		base.World = overrides.World
+	}
+	if overrides.News != nil {
+		base.News = overrides.News
+	}
+	if overrides.Photos != nil {
+		base.Photos = overrides.Photos
+	}
+	if overrides.Streams != nil {
+		base.Streams = overrides.Streams
+	}
+	if overrides.Xtream != nil {
+		base.Xtream = overrides.Xtream
+	}
+	return base
 }
 
 // SettingsHandler stores and retrieves the signed-in user's private dashboard settings.
@@ -112,6 +141,13 @@ func validateUserSettings(settings userdata.Settings) error {
 				return fmt.Errorf("city %q has an invalid timezone", city.Name)
 			}
 		}
+	}
+	isEnabled := func(value *bool) bool { return value == nil || *value }
+	if !isEnabled(settings.Slides.Weather) && !isEnabled(settings.Slides.Stocks) &&
+		!isEnabled(settings.Slides.Calendar) && !isEnabled(settings.Slides.World) &&
+		!isEnabled(settings.Slides.News) && !isEnabled(settings.Slides.Photos) &&
+		!isEnabled(settings.Slides.Streams) && !isEnabled(settings.Slides.Xtream) {
+		return fmt.Errorf("at least one dashboard section must remain enabled")
 	}
 	if len(settings.Stocks.Symbols) > 60 {
 		return fmt.Errorf("a maximum of 60 stocks is allowed")

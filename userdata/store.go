@@ -60,6 +60,7 @@ type Settings struct {
 	TimeFormat string              `json:"timeFormat" bson:"timeFormat"`
 	Cities     []config.CityConfig `json:"cities" bson:"cities"`
 	Stocks     config.StocksConfig `json:"stocks" bson:"stocks"`
+	Slides     config.SlidesConfig `json:"slides" bson:"slides"`
 	Feeds      []FeedSource        `json:"feeds" bson:"-"`
 	M3USources []M3USource         `json:"m3uSources" bson:"-"`
 	Xtream     []XtreamSource      `json:"xtreamSources" bson:"-"`
@@ -84,6 +85,7 @@ type SettingsView struct {
 	TimeFormat string               `json:"timeFormat"`
 	Cities     []config.CityConfig  `json:"cities"`
 	Stocks     config.StocksConfig  `json:"stocks"`
+	Slides     config.SlidesConfig  `json:"slides"`
 	Feeds      []SourceStatus       `json:"feeds"`
 	M3USources []SourceStatus       `json:"m3uSources"`
 	Xtream     []XtreamSourceStatus `json:"xtreamSources"`
@@ -101,6 +103,7 @@ type storedSettings struct {
 	TimeFormat string              `bson:"timeFormat"`
 	Cities     []config.CityConfig `bson:"cities"`
 	Stocks     config.StocksConfig `bson:"stocks"`
+	Slides     config.SlidesConfig `bson:"slides"`
 	Feeds      []storedSource      `bson:"feeds"`
 	M3USources []storedSource      `bson:"m3uSources"`
 	Xtream     []storedSource      `bson:"xtreamSources"`
@@ -180,6 +183,7 @@ func DefaultSettings() Settings {
 		TimeFormat: cfg.TimeFormat,
 		Cities:     append([]config.CityConfig(nil), cfg.Cities...),
 		Stocks:     cfg.Stocks,
+		Slides:     cfg.Slides,
 		Feeds:      feeds,
 		M3USources: []M3USource{{ID: "default-m3upt", Name: "M3UPT", URL: defaultM3UURL, Enabled: true}},
 		Xtream:     []XtreamSource{},
@@ -289,7 +293,7 @@ func SaveSettings(ctx context.Context, userID string, settings Settings) error {
 }
 
 func View(settings Settings) SettingsView {
-	view := SettingsView{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks}
+	view := SettingsView{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
 	for _, source := range settings.Feeds {
 		view.Feeds = append(view.Feeds, SourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.URL != ""})
 	}
@@ -312,7 +316,7 @@ func View(settings Settings) SettingsView {
 }
 
 func encodeSettings(settings Settings) storedSettings {
-	return storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks}
+	return storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
 }
 
 func encodeSettingsWithExisting(settings Settings, existing storedSettings) (storedSettings, error) {
@@ -320,7 +324,7 @@ func encodeSettingsWithExisting(settings Settings, existing storedSettings) (sto
 	if err != nil && (len(settings.Feeds)+len(settings.M3USources)+len(settings.Xtream) > 0) {
 		return storedSettings{}, err
 	}
-	stored := storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks}
+	stored := storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
 	var errFeeds, errM3U, errXtream error
 	stored.Feeds, errFeeds = encodeFeedSources(settings.Feeds, existing.Feeds, key)
 	stored.M3USources, errM3U = encodeM3USources(settings.M3USources, existing.M3USources, key)
@@ -439,7 +443,7 @@ func encodeSources(existing []storedSource, key []byte, count int, get func(int)
 }
 
 func decodeSettings(stored storedSettings) (Settings, error) {
-	settings := Settings{Units: stored.Units, TimeFormat: stored.TimeFormat, Cities: stored.Cities, Stocks: stored.Stocks}
+	settings := Settings{Units: stored.Units, TimeFormat: stored.TimeFormat, Cities: stored.Cities, Stocks: stored.Stocks, Slides: slidesWithDefaults(stored.Slides)}
 	if len(stored.Feeds)+len(stored.M3USources)+len(stored.Xtream) == 0 {
 		return settings, nil
 	}
@@ -473,6 +477,35 @@ func decodeSettings(stored storedSettings) (Settings, error) {
 		settings.Xtream = append(settings.Xtream, XtreamSource{ID: source.ID, Name: source.Name, BaseURL: parts[0], Username: parts[1], Password: parts[2], Enabled: source.Enabled})
 	}
 	return settings, nil
+}
+
+func slidesWithDefaults(slides config.SlidesConfig) config.SlidesConfig {
+	defaults := DefaultSettings().Slides
+	if slides.Weather == nil {
+		slides.Weather = defaults.Weather
+	}
+	if slides.Stocks == nil {
+		slides.Stocks = defaults.Stocks
+	}
+	if slides.Calendar == nil {
+		slides.Calendar = defaults.Calendar
+	}
+	if slides.World == nil {
+		slides.World = defaults.World
+	}
+	if slides.News == nil {
+		slides.News = defaults.News
+	}
+	if slides.Photos == nil {
+		slides.Photos = defaults.Photos
+	}
+	if slides.Streams == nil {
+		slides.Streams = defaults.Streams
+	}
+	if slides.Xtream == nil {
+		slides.Xtream = defaults.Xtream
+	}
+	return slides
 }
 
 func encryptionKey() ([]byte, error) {

@@ -23,7 +23,8 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	}
 	settings := DefaultSettings()
 	if settings.Units != static.Units || settings.TimeFormat != static.TimeFormat ||
-		!reflect.DeepEqual(settings.Cities, static.Cities) || !reflect.DeepEqual(settings.Stocks, static.Stocks) {
+		!reflect.DeepEqual(settings.Cities, static.Cities) || !reflect.DeepEqual(settings.Stocks, static.Stocks) ||
+		!reflect.DeepEqual(settings.Slides, static.Slides) {
 		t.Fatal("new user settings should copy the static dashboard defaults")
 	}
 	if len(settings.Feeds) == 0 || len(settings.M3USources) == 0 {
@@ -34,6 +35,17 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	}
 	if len(settings.Xtream) != 0 {
 		t.Fatalf("new users should not inherit Xtream credentials: %#v", settings.Xtream)
+	}
+}
+
+func TestLegacySettingsInheritStaticSectionVisibility(t *testing.T) {
+	static := DefaultSettings().Slides
+	decoded, err := decodeSettings(storedSettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(decoded.Slides, static) {
+		t.Fatal("legacy user settings should inherit static section visibility")
 	}
 }
 

@@ -63,6 +63,7 @@ func main() {
 	mux.HandleFunc("/api/news", handler.NewsHandler)
 	mux.HandleFunc("/api/summary", handler.SummaryHandler)
 	mux.HandleFunc("/api/streams", handler.StreamsHandler)
+	mux.HandleFunc("/api/streams/hls/", handler.StreamsHandler)
 	mux.HandleFunc("/api/streams/rtp/", handler.RTPDASHProxyHandler)
 	mux.HandleFunc("/api/xtream", handler.XtreamHandler)
 

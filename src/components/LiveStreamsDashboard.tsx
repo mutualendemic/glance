@@ -43,6 +43,7 @@ interface LiveStreamTileProps {
   pageSize: number;
   quality: string;
   onToggleSound: (url: string, audible: boolean) => void;
+  onRefresh: () => void;
 }
 
 function LiveStreamTile(props: LiveStreamTileProps) {
@@ -208,8 +209,13 @@ function LiveStreamTile(props: LiveStreamTileProps) {
               if (alive) setStatus('Video data received');
             });
             hls.on(HlsRuntime.Events.ERROR, function (_event, data) {
-              if (data.fatal) markFailed(data.details || data.type);
-              else if (alive && data.details) setStatus('Buffering: ' + data.details);
+              if (data.fatal) {
+                var detail = String(data.details || data.type || 'HLS playback error');
+                var responseCode = Number(data.response && data.response.code);
+                if (responseCode > 0) detail += ' · HTTP ' + String(responseCode);
+                else if (data.type === 'networkError') detail += ' · network/CORS';
+                markFailed(detail);
+              } else if (alive && data.details) setStatus('Buffering: ' + data.details);
             });
           })
           .catch(function () {
@@ -342,6 +348,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
                 onClick={function (event) {
                   event.stopPropagation();
                   setRetryKey(retryKey + 1);
+                  props.onRefresh();
                 }}
               >
                 Retry
@@ -461,7 +468,11 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       var cancelled = false;
       setLoading(true);
       setError(null);
-      var requestUrl = STREAMS_API_URL + (selectedSource ? '?source_id=' + encodeURIComponent(selectedSource) : '');
+      var requestParams = new URLSearchParams();
+      if (selectedSource) requestParams.set('source_id', selectedSource);
+      if (retryKey > 0) requestParams.set('refresh', '1');
+      var requestQuery = requestParams.toString();
+      var requestUrl = STREAMS_API_URL + (requestQuery ? '?' + requestQuery : '');
       fetch(requestUrl, { credentials: 'same-origin', cache: 'no-store' })
         .then(function (response) {
           if (response.status === 401) {
@@ -746,6 +757,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
                 pageSize={pageSize}
                 quality={quality}
                 onToggleSound={toggleStreamSound}
+                onRefresh={function () { setRetryKey(retryKey + 1); }}
               />
             );
           })}

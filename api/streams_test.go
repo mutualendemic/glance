@@ -1,6 +1,69 @@
 package handler
 
-import "testing"
+import (
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestRTPProxyRewrittenPathFromVercelRoute(t *testing.T) {
+	r := httptest.NewRequest("GET", "/api/rtp_stream_proxy?rtp_path=rtp-1/manifest.mpd", nil)
+	if got := rtpProxyRequestPath(r); got != "/api/streams/rtp/rtp-1/manifest.mpd" {
+		t.Fatalf("rtpProxyRequestPath() = %q", got)
+	}
+}
+
+func TestIOLM3UHeadersAreHiddenBehindEncryptedProxyURLs(t *testing.T) {
+	t.Setenv("CONFIG_ENCRYPTION_KEY", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	playlist := `#EXTM3U
+#EXTINF:-1 group-title="TV",IOL Channel
+#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Android 13; Mobile)
+#EXTVLCOPT:http-origin=https://tviplayer.iol.pt
+#EXTVLCOPT:http-referrer=https://tviplayer.iol.pt/
+https://video-auth1.iol.pt/live/manifest.m3u8?access_token=secret-value
+`
+	streams := parseM3UStreams(playlist)
+	if len(streams) != 1 || streams[0].RequestHeaders == nil || !validIOLRequestHeaders(*streams[0].RequestHeaders) {
+		t.Fatal("expected the M3U request headers to be captured")
+	}
+	public := browserSafeStreams(streams)
+	if strings.Contains(public[0].URL, "video-auth1.iol.pt") || strings.Contains(public[0].URL, "secret-value") || !strings.HasPrefix(public[0].URL, "/api/streams/hls/") {
+		t.Fatal("upstream URL should be hidden behind the authenticated proxy")
+	}
+	parsed, err := url.Parse(public[0].URL)
+	if err != nil {
+		t.Fatal("proxy URL should be valid")
+	}
+	payload, err := decodeHLSProxyToken(strings.TrimPrefix(parsed.Path, "/api/streams/hls/"))
+	if err != nil || payload.URL != "https://video-auth1.iol.pt/live/manifest.m3u8?access_token=secret-value" || payload.Headers.Referer != "https://tviplayer.iol.pt/" {
+		t.Fatal("encrypted proxy token should preserve the upstream playback request")
+	}
+	if public[0].RequestHeaders != nil {
+		t.Fatal("request headers must not be serialized to the browser")
+	}
+}
+
+func TestRewriteHLSManifestProxiesRelativeAssets(t *testing.T) {
+	t.Setenv("CONFIG_ENCRYPTION_KEY", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	base, _ := url.Parse("https://video-auth1.iol.pt/live/chunks.m3u8?access_token=secret-value")
+	headers := streamRequestHeaders{UserAgent: "Mozilla/5.0 (Android 13; Mobile)", Origin: "https://tviplayer.iol.pt", Referer: "https://tviplayer.iol.pt/"}
+	manifest := []byte("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"keys/key.bin\"\n#EXTINF:4,\nsegment.ts\n")
+	rewritten, err := rewriteHLSManifest(manifest, base, headers)
+	rewrittenText := string(rewritten)
+	if err != nil || strings.Contains(rewrittenText, "video-auth1.iol.pt") || strings.Contains(rewrittenText, "secret-value") || !strings.Contains(rewrittenText, `URI="/api/streams/hls/`) {
+		t.Fatal("manifest URIs should be proxied without exposing source URLs or tokens")
+	}
+	start := strings.Index(rewrittenText, "/api/streams/hls/") + len("/api/streams/hls/")
+	end := strings.IndexAny(rewrittenText[start:], "\"\n")
+	if start < len("/api/streams/hls/") || end < 0 {
+		t.Fatal("rewritten manifest should contain an opaque proxy token")
+	}
+	asset, err := decodeHLSProxyToken(rewrittenText[start : start+end])
+	if err != nil || !strings.Contains(asset.URL, "access_token=secret-value") {
+		t.Fatal("relative manifest asset should inherit the signed query internally")
+	}
+}
 
 func TestParseM3UStreamsOnlyKeepsSupportedHTTPSForTV(t *testing.T) {
 	playlist := `#EXTM3U
@@ -130,20 +193,6 @@ func TestFirstM3UVariantResolvesRelativeURL(t *testing.T) {
 	want := "https://media.example/live/720.m3u8?token=abc"
 	if got != want {
 		t.Fatalf("firstM3UVariant() = %q, want %q", got, want)
-	}
-}
-
-func TestKnownStreamQualityURLsPreserveSignedQuery(t *testing.T) {
-	base := "https://video-auth1.iol.pt/live_tvi/edge_servers/tvi-720p/chunks.m3u8?token=abc"
-	got := knownStreamQualityURLs(base)
-	for _, quality := range []string{"240p", "360p", "480p", "720p"} {
-		want := "https://video-auth1.iol.pt/live_tvi/edge_servers/tvi-" + quality + "/chunks.m3u8?token=abc"
-		if got[quality] != want {
-			t.Errorf("quality %s = %q, want %q", quality, got[quality], want)
-		}
-	}
-	if got := knownStreamQualityURLs("https://cdn.example/live.m3u8"); got != nil {
-		t.Fatalf("expected no guessed qualities for an unrelated URL, got %#v", got)
 	}
 }
 

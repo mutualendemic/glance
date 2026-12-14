@@ -1,22 +1,54 @@
 import { useEffect, useState } from 'preact/hooks';
+import { LocationMapPicker } from './LocationMapPicker';
 
 interface CitySetting { id: string; name: string; region: string; lat: number; lon: number; timezone: string; }
 interface StockSetting { symbol: string; label: string; name: string; format: 'currency' | 'points' | 'yield'; }
 interface SourceSetting { id: string; name: string; enabled: boolean; configured: boolean; url: string; }
 interface XtreamSetting { id: string; name: string; enabled: boolean; configured: boolean; baseUrl: string; username: string; password: string; }
+interface SlideSettings { weather: boolean; stocks: boolean; calendar: boolean; world: boolean; news: boolean; photos: boolean; streams: boolean; xtream: boolean; }
 interface SettingsForm {
   units: 'C' | 'F'; timeFormat: '12h' | '24h'; cities: CitySetting[];
   stocks: { defaultRange: string; symbols: StockSetting[] };
+  slides: SlideSettings;
   feeds: SourceSetting[]; m3uSources: SourceSetting[]; xtreamSources: XtreamSetting[];
 }
 interface SettingsDashboardProps { onClose: () => void; onSaved: () => void; onUnauthorized: () => void; }
+type SettingsPage = 'overview' | 'appearance' | 'weather' | 'stocks' | 'calendar' | 'world' | 'news' | 'photos' | 'streams' | 'xtream';
+type SectionKey = keyof SlideSettings;
+
+const SECTION_OPTIONS: Array<{ key: SectionKey; label: string; description: string }> = [
+  { key: 'weather', label: 'Weather', description: 'Forecasts, local time, and city cards.' },
+  { key: 'stocks', label: 'Stocks', description: 'Watchlist, markets, and stock charts.' },
+  { key: 'calendar', label: 'Calendar', description: 'Calendar events and trip countdowns.' },
+  { key: 'world', label: 'World', description: 'World map, local clocks, and currencies.' },
+  { key: 'news', label: 'News', description: 'Headlines from your RSS sources.' },
+  { key: 'photos', label: 'Photos', description: 'Photo slideshow and seasonal themes.' },
+  { key: 'streams', label: 'Live streams', description: 'Channels from your M3U playlists.' },
+  { key: 'xtream', label: 'Xtream', description: 'Live TV and EPG from your providers.' },
+];
+const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; section?: SectionKey }> = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'appearance', label: 'Preferences' },
+  { id: 'weather', label: 'Weather', section: 'weather' },
+  { id: 'stocks', label: 'Stocks', section: 'stocks' },
+  { id: 'calendar', label: 'Calendar', section: 'calendar' },
+  { id: 'world', label: 'World', section: 'world' },
+  { id: 'news', label: 'News', section: 'news' },
+  { id: 'photos', label: 'Photos', section: 'photos' },
+  { id: 'streams', label: 'Live streams', section: 'streams' },
+  { id: 'xtream', label: 'Xtream', section: 'xtream' },
+];
 
 function makeId(prefix: string): string {
   return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
 function blankSettings(): SettingsForm {
-  return { units: 'C', timeFormat: '24h', cities: [], stocks: { defaultRange: '1d', symbols: [] }, feeds: [], m3uSources: [], xtreamSources: [] };
+  return {
+    units: 'C', timeFormat: '24h', cities: [], stocks: { defaultRange: '1d', symbols: [] },
+    slides: { weather: true, stocks: true, calendar: true, world: true, news: true, photos: true, streams: true, xtream: true },
+    feeds: [], m3uSources: [], xtreamSources: [],
+  };
 }
 
 export function SettingsDashboard(props: SettingsDashboardProps) {
@@ -35,13 +67,26 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
   var _errorState = useState('');
   var error = _errorState[0];
   var setError = _errorState[1];
+  var _pageState = useState<SettingsPage>('overview');
+  var activePage = _pageState[0];
+  var setActivePage = _pageState[1];
+  var _mapCityState = useState<number | null>(null);
+  var mapCityIndex = _mapCityState[0];
+  var setMapCityIndex = _mapCityState[1];
 
   function applyView(view: any) {
+    var savedSlides = view.slides || {};
     setForm({
       units: view.units === 'F' ? 'F' : 'C',
       timeFormat: view.timeFormat === '12h' ? '12h' : '24h',
       cities: Array.isArray(view.cities) ? view.cities : [],
       stocks: view.stocks || { defaultRange: '1d', symbols: [] },
+      slides: {
+        weather: savedSlides.weather !== false, stocks: savedSlides.stocks !== false,
+        calendar: savedSlides.calendar !== false, world: savedSlides.world !== false,
+        news: savedSlides.news !== false, photos: savedSlides.photos !== false,
+        streams: savedSlides.streams !== false, xtream: savedSlides.xtream !== false,
+      },
       feeds: (view.feeds || []).map(function (source: any) { return { ...source, url: '' }; }),
       m3uSources: (view.m3uSources || []).map(function (source: any) { return { ...source, url: '' }; }),
       xtreamSources: (view.xtreamSources || []).map(function (source: any) { return { ...source, baseUrl: '', username: '', password: '' }; }),
@@ -57,10 +102,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
           return payload;
         });
       })
-      .then(function (payload) {
-        if (cancelled) return;
-        applyView(payload);
-      })
+      .then(function (payload) { if (!cancelled) applyView(payload); })
       .catch(function (err) {
         if (cancelled) return;
         if (err && String(err.message).indexOf('Google sign-in') >= 0) props.onUnauthorized();
@@ -101,15 +143,25 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
     });
   }
 
-  function updateCity(index: number, field: keyof CitySetting, value: string) {
+  function updateCity(index: number, field: 'name' | 'region' | 'timezone', value: string) {
     setForm(function (previous) {
       var cities = previous.cities.slice();
-      var nextCity = Object.assign({}, cities[index]);
-      if (field === 'lat' || field === 'lon') (nextCity as any)[field] = value === '' ? 0 : Number(value);
-      else (nextCity as any)[field] = value;
-      cities[index] = nextCity;
+      cities[index] = Object.assign({}, cities[index], { [field]: value });
       return Object.assign({}, previous, { cities: cities });
     });
+  }
+
+  function updateCityLocation(index: number, point: { lat: number; lon: number; name?: string; region?: string; timezone?: string }) {
+    setForm(function (previous) {
+      var cities = previous.cities.slice();
+      var location = { lat: point.lat, lon: point.lon } as Record<string, unknown>;
+      if (point.name) location.name = point.name;
+      if (point.region) location.region = point.region;
+      if (point.timezone) location.timezone = point.timezone;
+      cities[index] = Object.assign({}, cities[index], location);
+      return Object.assign({}, previous, { cities: cities });
+    });
+    setMapCityIndex(null);
   }
 
   function updateStock(index: number, field: keyof StockSetting, value: string) {
@@ -122,12 +174,17 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
 
   function addCity() {
     setForm(function (previous) {
-      return Object.assign({}, previous, { cities: previous.cities.concat([{ id: makeId('city'), name: '', region: '', lat: 0, lon: 0, timezone: 'Europe/Lisbon' }]) });
+      return Object.assign({}, previous, { cities: previous.cities.concat([{ id: makeId('city'), name: '', region: '', lat: 38.6979, lon: -9.3017, timezone: 'Europe/Lisbon' }]) });
     });
   }
 
   function removeCity(index: number) {
+    if (form.cities.length <= 1) {
+      setError('At least one weather location must remain.');
+      return;
+    }
     setForm(function (previous) { return Object.assign({}, previous, { cities: previous.cities.filter(function (_city, i) { return i !== index; }) }); });
+    if (mapCityIndex === index) setMapCityIndex(null);
   }
 
   function addStock() {
@@ -138,6 +195,23 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
 
   function removeStock(index: number) {
     setForm(function (previous) { return Object.assign({}, previous, { stocks: Object.assign({}, previous.stocks, { symbols: previous.stocks.symbols.filter(function (_stock, i) { return i !== index; }) }) }); });
+  }
+
+  function setSectionEnabled(key: SectionKey, enabled: boolean) {
+    if (!enabled) {
+      var enabledCount = SECTION_OPTIONS.filter(function (section) { return form.slides[section.key]; }).length;
+      if (enabledCount <= 1) {
+        setError('At least one dashboard section must remain enabled.');
+        return;
+      }
+    }
+    setError('');
+    setForm(function (previous) { return Object.assign({}, previous, { slides: Object.assign({}, previous.slides, { [key]: enabled }) }); });
+  }
+
+  function setPage(page: SettingsPage) {
+    setError('');
+    setActivePage(page);
   }
 
   function saveSettings(event: Event) {
@@ -163,6 +237,17 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
       .then(function () { setSaving(false); });
   }
 
+  function sectionToggle(key: SectionKey) {
+    const section = SECTION_OPTIONS.filter(function (item) { return item.key === key; })[0];
+    return <label class="settings-toggle" key={key}>
+      <input type="checkbox" checked={form.slides[key]} onChange={function (event) { setSectionEnabled(key, (event.currentTarget as HTMLInputElement).checked); }} />
+      <span class="settings-toggle-copy"><strong>{section.label}</strong><small>{section.description}</small></span>
+      <span class={'settings-toggle-state' + (form.slides[key] ? ' is-on' : '')}>{form.slides[key] ? 'On' : 'Off'}</span>
+    </label>;
+  }
+
+  const selectedMapCity = mapCityIndex === null ? null : form.cities[mapCityIndex];
+
   return (
     <div class="settings-overlay" role="dialog" aria-modal="true" aria-label="Dashboard settings">
       <header class="settings-header">
@@ -177,83 +262,144 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
       {message ? <div class="settings-success" role="status">{message}</div> : null}
       {!loading ? (
         <form class="settings-form" onSubmit={saveSettings}>
-          <section class="settings-section">
-            <div class="settings-section-heading"><div><h2>Dashboard basics</h2><p>Units and clock format for your account.</p></div></div>
-            <div class="settings-inline-fields">
-              <label>Temperature<select value={form.units} onChange={function (e) { setForm(Object.assign({}, form, { units: (e.currentTarget as HTMLSelectElement).value as 'C' | 'F' })); }}><option value="C">Celsius</option><option value="F">Fahrenheit</option></select></label>
-              <label>Clock<select value={form.timeFormat} onChange={function (e) { setForm(Object.assign({}, form, { timeFormat: (e.currentTarget as HTMLSelectElement).value as '12h' | '24h' })); }}><option value="24h">24-hour</option><option value="12h">12-hour</option></select></label>
-            </div>
-          </section>
-
-          <section class="settings-section">
-            <div class="settings-section-heading"><div><h2>Cities</h2><p>Weather, clocks, and world-map locations.</p></div><button type="button" class="settings-add" onClick={addCity}>Add city</button></div>
-            {form.cities.map(function (city, index) {
-              return <div class="settings-row settings-city-row" key={city.id}>
-                <label>Name<input value={city.name} onInput={function (e) { updateCity(index, 'name', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Region<input value={city.region} onInput={function (e) { updateCity(index, 'region', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Latitude<input type="number" step="any" value={city.lat} onInput={function (e) { updateCity(index, 'lat', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Longitude<input type="number" step="any" value={city.lon} onInput={function (e) { updateCity(index, 'lon', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Timezone<input value={city.timezone} onInput={function (e) { updateCity(index, 'timezone', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <button type="button" class="settings-remove" onClick={function () { removeCity(index); }} aria-label="Remove city">Remove</button>
-              </div>;
+          <nav class="settings-nav" role="tablist" aria-label="Settings pages" aria-orientation="vertical">
+            {SETTINGS_PAGES.map(function (page) {
+              const isSelected = activePage === page.id;
+              return <button
+                key={page.id}
+                type="button"
+                role="tab"
+                id={'settings-tab-' + page.id}
+                aria-selected={isSelected}
+                aria-controls="settings-page-panel"
+                class={'settings-nav-item' + (isSelected ? ' is-active' : '')}
+                onClick={function () { setPage(page.id); }}
+              >
+                <span>{page.label}</span>
+                {page.section ? <span class={'settings-nav-state' + (form.slides[page.section] ? ' is-on' : '')}>{form.slides[page.section] ? 'On' : 'Off'}</span> : null}
+              </button>;
             })}
-          </section>
+          </nav>
+          <div class="settings-page-panel" id="settings-page-panel" role="tabpanel" aria-labelledby={'settings-tab-' + activePage}>
+            {activePage === 'overview' ? <>
+              <section class="settings-section">
+                <div class="settings-section-heading"><div><h2>Dashboard sections</h2><p>Choose which pages appear in your dashboard rotation and navigation.</p></div></div>
+                <div class="settings-toggle-grid">{SECTION_OPTIONS.map(function (section) { return sectionToggle(section.key); })}</div>
+                <p class="settings-hint">Keep at least one section enabled. Changes take effect after saving.</p>
+              </section>
+            </> : null}
 
-          <section class="settings-section">
-            <div class="settings-section-heading"><div><h2>RSS sources</h2><p>Saved URLs are encrypted and never returned to the browser. Leave a saved URL blank to keep it.</p></div><button type="button" class="settings-add" onClick={function () { addSource('feeds'); }}>Add RSS</button></div>
-            {form.feeds.map(function (source) {
-              return <div class="settings-row settings-source-row" key={source.id}>
-                <label>Name<input value={source.name} onInput={function (e) { updateSource('feeds', source.id, 'name', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label class="settings-url-field">Feed URL<input type="url" value={source.url} placeholder={source.configured ? 'Saved securely — enter a new URL to replace' : 'https://example.com/feed.xml'} onInput={function (e) { updateSource('feeds', source.id, 'url', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (e) { updateSource('feeds', source.id, 'enabled', (e.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>
-                <button type="button" class="settings-remove" onClick={function () { removeSource('feeds', source.id); }}>Remove</button>
-              </div>;
-            })}
-          </section>
+            {activePage === 'appearance' ? <>
+              <section class="settings-section">
+                <div class="settings-section-heading"><div><h2>Preferences</h2><p>Units and clock format for your account.</p></div></div>
+                <div class="settings-inline-fields">
+                  <label>Temperature<select value={form.units} onChange={function (event) { setForm(Object.assign({}, form, { units: (event.currentTarget as HTMLSelectElement).value as 'C' | 'F' })); }}><option value="C">Celsius</option><option value="F">Fahrenheit</option></select></label>
+                  <label>Clock<select value={form.timeFormat} onChange={function (event) { setForm(Object.assign({}, form, { timeFormat: (event.currentTarget as HTMLSelectElement).value as '12h' | '24h' })); }}><option value="24h">24-hour</option><option value="12h">12-hour</option></select></label>
+                </div>
+              </section>
+            </> : null}
 
-          <section class="settings-section">
-            <div class="settings-section-heading"><div><h2>M3U sources</h2><p>Playlist URLs are encrypted at rest; provider credentials are not shown after saving.</p></div><button type="button" class="settings-add" onClick={function () { addSource('m3uSources'); }}>Add M3U</button></div>
-            {form.m3uSources.map(function (source) {
-              return <div class="settings-row settings-source-row" key={source.id}>
-                <label>Name<input value={source.name} onInput={function (e) { updateSource('m3uSources', source.id, 'name', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label class="settings-url-field">Playlist URL<input type="url" value={source.url} placeholder={source.configured ? 'Saved securely — enter a new URL to replace' : 'https://example.com/playlist.m3u'} onInput={function (e) { updateSource('m3uSources', source.id, 'url', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (e) { updateSource('m3uSources', source.id, 'enabled', (e.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>
-                <button type="button" class="settings-remove" onClick={function () { removeSource('m3uSources', source.id); }}>Remove</button>
-              </div>;
-            })}
-          </section>
+            {activePage === 'weather' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>Weather locations</h2><p>Search for a place or choose a point on the map. Search results fill the city, region, and time zone.</p></div><button type="button" class="settings-add" onClick={addCity}>Add location</button></div>
+              {form.cities.map(function (city, index) {
+                return <div class="settings-city-card" key={city.id}>
+                  <div class="settings-city-fields">
+                    <label>City name<input value={city.name} onInput={function (event) { updateCity(index, 'name', (event.currentTarget as HTMLInputElement).value); }} placeholder="City name" /></label>
+                    <label>Region or country<input value={city.region} onInput={function (event) { updateCity(index, 'region', (event.currentTarget as HTMLInputElement).value); }} placeholder="Region or country" /></label>
+                    <label>Timezone<input value={city.timezone} onInput={function (event) { updateCity(index, 'timezone', (event.currentTarget as HTMLInputElement).value); }} placeholder="Europe/Lisbon" /></label>
+                  </div>
+                  <div class="settings-city-location">
+                    <div><strong>Map coordinates</strong><span>{Number(city.lat).toFixed(5)}, {Number(city.lon).toFixed(5)}</span></div>
+                    <button type="button" class="settings-add" onClick={function () { setMapCityIndex(index); }}>Choose on map</button>
+                    <button type="button" class="settings-remove" onClick={function () { removeCity(index); }} aria-label={'Remove ' + (city.name || 'location')}>Remove</button>
+                  </div>
+                </div>;
+              })}
+              {form.cities.length === 0 ? <div class="settings-empty">No locations configured. Add one to get started.</div> : null}
+            </section> : null}
 
-          <section class="settings-section">
-            <div class="settings-section-heading"><div><h2>Xtream Codes</h2><p>New accounts start with no Xtream sources. Credentials are encrypted in MongoDB and not returned to the browser.</p></div><button type="button" class="settings-add" onClick={function () { addSource('xtreamSources'); }}>Add provider</button></div>
-            {form.xtreamSources.length === 0 ? <div class="settings-empty">No Xtream providers configured.</div> : null}
-            {form.xtreamSources.map(function (source) {
-              return <div class="settings-row settings-xtream-row" key={source.id}>
-                <label>Name<input value={source.name} onInput={function (e) { updateSource('xtreamSources', source.id, 'name', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Base URL<input type="url" value={source.baseUrl} placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'https://provider.example:8080'} onInput={function (e) { updateSource('xtreamSources', source.id, 'baseUrl', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Username<input value={source.username} autoComplete="off" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Username'} onInput={function (e) { updateSource('xtreamSources', source.id, 'username', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Password<input type="password" value={source.password} autoComplete="new-password" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Password'} onInput={function (e) { updateSource('xtreamSources', source.id, 'password', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (e) { updateSource('xtreamSources', source.id, 'enabled', (e.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>
-                <button type="button" class="settings-remove" onClick={function () { removeSource('xtreamSources', source.id); }}>Remove</button>
-              </div>;
-            })}
-          </section>
+            {activePage === 'stocks' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>Stocks</h2><p>Symbols shown in your watchlist and charts.</p></div><button type="button" class="settings-add" onClick={addStock}>Add stock</button></div>
+              {form.stocks.symbols.map(function (stock, index) {
+                return <div class="settings-row settings-stock-row" key={stock.symbol + '-' + String(index)}>
+                  <label>Symbol<input value={stock.symbol} onInput={function (event) { updateStock(index, 'symbol', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>Label<input value={stock.label} onInput={function (event) { updateStock(index, 'label', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>Name<input value={stock.name} onInput={function (event) { updateStock(index, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>Format<select value={stock.format} onChange={function (event) { updateStock(index, 'format', (event.currentTarget as HTMLSelectElement).value as StockSetting['format']); }}><option value="currency">Currency</option><option value="points">Points</option><option value="yield">Yield</option></select></label>
+                  <button type="button" class="settings-remove" onClick={function () { removeStock(index); }}>Remove</button>
+                </div>;
+              })}
+            </section> : null}
 
-          <section class="settings-section">
-            <div class="settings-section-heading"><div><h2>Stocks</h2><p>Symbols shown in your watchlist and charts.</p></div><button type="button" class="settings-add" onClick={addStock}>Add stock</button></div>
-            {form.stocks.symbols.map(function (stock, index) {
-              return <div class="settings-row settings-stock-row" key={stock.symbol + '-' + String(index)}>
-                <label>Symbol<input value={stock.symbol} onInput={function (e) { updateStock(index, 'symbol', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Label<input value={stock.label} onInput={function (e) { updateStock(index, 'label', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Name<input value={stock.name} onInput={function (e) { updateStock(index, 'name', (e.currentTarget as HTMLInputElement).value); }} /></label>
-                <label>Format<select value={stock.format} onChange={function (e) { updateStock(index, 'format', (e.currentTarget as HTMLSelectElement).value); }}><option value="currency">Currency</option><option value="points">Points</option><option value="yield">Yield</option></select></label>
-                <button type="button" class="settings-remove" onClick={function () { removeStock(index); }}>Remove</button>
-              </div>;
-            })}
-          </section>
+            {activePage === 'calendar' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>Calendar</h2><p>Control whether your calendar page appears in the dashboard.</p></div></div>
+              {sectionToggle('calendar')}
+              <div class="settings-info-card">Calendar sources and credentials remain configured by the dashboard administrator. This setting only controls your personal dashboard section.</div>
+            </section> : null}
 
-          <div class="settings-footer"><button type="button" class="settings-cancel" onClick={props.onClose}>Close</button><button type="submit" class="settings-save" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button></div>
+            {activePage === 'world' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>World</h2><p>World map, city clocks, and currency information.</p></div></div>
+              {sectionToggle('world')}
+              <div class="settings-info-card">World locations use the cities configured on the Weather page. <button type="button" class="settings-text-button" onClick={function () { setPage('weather'); }}>Manage weather locations</button></div>
+            </section> : null}
+
+            {activePage === 'news' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>RSS sources</h2><p>Saved URLs are encrypted and never returned to the browser. Leave a saved URL blank to keep it.</p></div><button type="button" class="settings-add" onClick={function () { addSource('feeds'); }}>Add RSS</button></div>
+              {sectionToggle('news')}
+              {form.feeds.map(function (source) {
+                return <div class="settings-row settings-source-row" key={source.id}>
+                  <label>Name<input value={source.name} onInput={function (event) { updateSource('feeds', source.id, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label class="settings-url-field">Feed URL<input type="url" value={source.url} placeholder={source.configured ? 'Saved securely — enter a new URL to replace' : 'https://example.com/feed.xml'} onInput={function (event) { updateSource('feeds', source.id, 'url', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (event) { updateSource('feeds', source.id, 'enabled', (event.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>
+                  <button type="button" class="settings-remove" onClick={function () { removeSource('feeds', source.id); }}>Remove</button>
+                </div>;
+              })}
+            </section> : null}
+
+            {activePage === 'photos' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>Photos</h2><p>Control whether your photos and seasonal slideshow appear in the dashboard.</p></div></div>
+              {sectionToggle('photos')}
+              <div class="settings-info-card">Photo albums and seasonal themes continue to use your dashboard’s configured photo source.</div>
+            </section> : null}
+
+            {activePage === 'streams' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>M3U sources</h2><p>Playlist URLs are encrypted at rest; saved URLs are never returned to the browser.</p></div><button type="button" class="settings-add" onClick={function () { addSource('m3uSources'); }}>Add playlist</button></div>
+              {sectionToggle('streams')}
+              {form.m3uSources.map(function (source) {
+                return <div class="settings-row settings-source-row" key={source.id}>
+                  <label>Name<input value={source.name} onInput={function (event) { updateSource('m3uSources', source.id, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label class="settings-url-field">Playlist URL<input type="url" value={source.url} placeholder={source.configured ? 'Saved securely — enter a new URL to replace' : 'https://example.com/playlist.m3u'} onInput={function (event) { updateSource('m3uSources', source.id, 'url', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (event) { updateSource('m3uSources', source.id, 'enabled', (event.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>
+                  <button type="button" class="settings-remove" onClick={function () { removeSource('m3uSources', source.id); }}>Remove</button>
+                </div>;
+              })}
+            </section> : null}
+
+            {activePage === 'xtream' ? <section class="settings-section">
+              <div class="settings-section-heading"><div><h2>Xtream providers</h2><p>Credentials are encrypted in MongoDB and not returned to the browser.</p></div><button type="button" class="settings-add" onClick={function () { addSource('xtreamSources'); }}>Add provider</button></div>
+              {sectionToggle('xtream')}
+              {form.xtreamSources.length === 0 ? <div class="settings-empty">No Xtream providers configured.</div> : null}
+              {form.xtreamSources.map(function (source) {
+                return <div class="settings-row settings-xtream-row" key={source.id}>
+                  <label>Name<input value={source.name} onInput={function (event) { updateSource('xtreamSources', source.id, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>Base URL<input type="url" value={source.baseUrl} placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'https://provider.example:8080'} onInput={function (event) { updateSource('xtreamSources', source.id, 'baseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>Username<input value={source.username} autoComplete="off" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Username'} onInput={function (event) { updateSource('xtreamSources', source.id, 'username', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>Password<input type="password" value={source.password} autoComplete="new-password" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Password'} onInput={function (event) { updateSource('xtreamSources', source.id, 'password', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (event) { updateSource('xtreamSources', source.id, 'enabled', (event.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>
+                  <button type="button" class="settings-remove" onClick={function () { removeSource('xtreamSources', source.id); }}>Remove</button>
+                </div>;
+              })}
+            </section> : null}
+
+            <div class="settings-footer"><button type="button" class="settings-cancel" onClick={props.onClose}>Close</button><button type="submit" class="settings-save" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button></div>
+          </div>
         </form>
       ) : null}
+      {selectedMapCity ? <LocationMapPicker
+        initial={{ lat: selectedMapCity.lat, lon: selectedMapCity.lon }}
+        onCancel={function () { setMapCityIndex(null); }}
+        onConfirm={function (point) { updateCityLocation(mapCityIndex as number, point); }}
+      /> : null}
     </div>
   );
 }

@@ -17,11 +17,13 @@ func TestApplyUserSettingsKeepsStaticDefaultsAndOverridesEditableValues(t *testi
 		t.Fatal(err)
 	}
 	baseNightMode := base.NightMode
+	disabled := false
 	custom := userdata.Settings{
 		Units:      "F",
 		TimeFormat: "12h",
 		Cities:     []config.CityConfig{{ID: "home", Name: "Home", Lat: 10, Lon: 20, Timezone: "UTC"}},
 		Stocks:     config.StocksConfig{DefaultRange: "1m", Symbols: []config.StockSymbolConfig{{Symbol: "AAPL", Label: "Apple", Name: "Apple Inc.", Format: "currency"}}},
+		Slides:     config.SlidesConfig{Stocks: &disabled, Photos: &disabled},
 	}
 	got := applyUserSettings(base, custom)
 	if got.Units != "F" || got.TimeFormat != "12h" || !reflect.DeepEqual(got.Cities, custom.Cities) || !reflect.DeepEqual(got.Stocks, custom.Stocks) {
@@ -29,6 +31,9 @@ func TestApplyUserSettingsKeepsStaticDefaultsAndOverridesEditableValues(t *testi
 	}
 	if got.NightMode != baseNightMode || got.Carousel.AutoRotate != base.Carousel.AutoRotate {
 		t.Fatal("fields users have not customized should continue to use static defaults")
+	}
+	if got.Slides.Stocks == nil || *got.Slides.Stocks || got.Slides.Photos == nil || *got.Slides.Photos || got.Slides.Weather == nil || !*got.Slides.Weather {
+		t.Fatal("section overrides should apply while unspecified sections keep static defaults")
 	}
 }
 
@@ -96,6 +101,18 @@ func TestPersonalXtreamUsesSubmittedSourceInsteadOfLegacyEnvironment(t *testing.
 	cfg, ok := loadXtreamSourceConfig(source)
 	if !ok || cfg.sourceID != source.ID || cfg.base.Host != "8.8.8.8:8080" || cfg.username != source.Username || cfg.password != source.Password {
 		t.Fatalf("personal Xtream provider was not selected: configured=%v cfg=%+v", ok, cfg)
+	}
+}
+
+func TestSettingsValidationRequiresAtLeastOneEnabledSection(t *testing.T) {
+	disabled := false
+	settings := userdata.Settings{
+		Units: "C", TimeFormat: "24h",
+		Cities: []config.CityConfig{{ID: "home", Name: "Home", Lat: 0, Lon: 0, Timezone: "UTC"}},
+		Slides: config.SlidesConfig{Weather: &disabled, Stocks: &disabled, Calendar: &disabled, World: &disabled, News: &disabled, Photos: &disabled, Streams: &disabled, Xtream: &disabled},
+	}
+	if err := validateUserSettings(settings); err == nil {
+		t.Fatal("expected settings with every section disabled to be rejected")
 	}
 }
 

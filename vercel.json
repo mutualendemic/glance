@@ -1,6 +1,20 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/streams/hls/:token",
+      "destination": "/api/streams?hls_proxy=:token"
+    },
+    {
+      "source": "/api/streams/rtp/:slug/manifest.mpd",
+      "destination": "/api/rtp_stream_proxy?rtp_path=:slug/manifest.mpd"
+    },
+    {
+      "source": "/api/streams/rtp/:slug/:asset",
+      "destination": "/api/rtp_stream_proxy?rtp_path=:slug/:asset"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
