@@ -1295,7 +1295,8 @@
   }
 
   .live-stream-control,
-  .live-stream-quality {
+  .live-stream-quality,
+  .live-stream-group-number {
     min-height: 29px;
     padding: 0 8px;
     font-size: 10px;

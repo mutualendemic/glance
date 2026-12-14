@@ -47,12 +47,14 @@ type M3USource struct {
 }
 
 type XtreamSource struct {
-	ID       string `json:"id" bson:"id"`
-	Name     string `json:"name" bson:"name"`
-	BaseURL  string `json:"baseUrl,omitempty" bson:"-"`
-	Username string `json:"username,omitempty" bson:"-"`
-	Password string `json:"password,omitempty" bson:"-"`
-	Enabled  bool   `json:"enabled" bson:"enabled"`
+	ID                   string   `json:"id" bson:"id"`
+	Name                 string   `json:"name" bson:"name"`
+	BaseURL              string   `json:"baseUrl,omitempty" bson:"-"`
+	Username             string   `json:"username,omitempty" bson:"-"`
+	Password             string   `json:"password,omitempty" bson:"-"`
+	Enabled              bool     `json:"enabled" bson:"enabled"`
+	CategoriesConfigured bool     `json:"categoriesConfigured" bson:"categoriesConfigured"`
+	CategoryIDs          []string `json:"categoryIds,omitempty" bson:"categoryIds,omitempty"`
 }
 
 type Settings struct {
@@ -74,10 +76,12 @@ type SourceStatus struct {
 }
 
 type XtreamSourceStatus struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Enabled    bool   `json:"enabled"`
-	Configured bool   `json:"configured"`
+	ID                   string   `json:"id"`
+	Name                 string   `json:"name"`
+	Enabled              bool     `json:"enabled"`
+	Configured           bool     `json:"configured"`
+	CategoriesConfigured bool     `json:"categoriesConfigured"`
+	CategoryIDs          []string `json:"categoryIds,omitempty"`
 }
 
 type SettingsView struct {
@@ -92,10 +96,12 @@ type SettingsView struct {
 }
 
 type storedSource struct {
-	ID        string `bson:"id"`
-	Name      string `bson:"name"`
-	Enabled   bool   `bson:"enabled"`
-	Encrypted string `bson:"encrypted"`
+	ID                   string   `bson:"id"`
+	Name                 string   `bson:"name"`
+	Enabled              bool     `bson:"enabled"`
+	Encrypted            string   `bson:"encrypted"`
+	CategoriesConfigured bool     `bson:"categoriesConfigured,omitempty"`
+	CategoryIDs          []string `bson:"categoryIds,omitempty"`
 }
 
 type storedSettings struct {
@@ -301,7 +307,7 @@ func View(settings Settings) SettingsView {
 		view.M3USources = append(view.M3USources, SourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.URL != ""})
 	}
 	for _, source := range settings.Xtream {
-		view.Xtream = append(view.Xtream, XtreamSourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.BaseURL != "" && source.Username != "" && source.Password != ""})
+		view.Xtream = append(view.Xtream, XtreamSourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.BaseURL != "" && source.Username != "" && source.Password != "", CategoriesConfigured: source.CategoriesConfigured, CategoryIDs: append([]string(nil), source.CategoryIDs...)})
 	}
 	if view.Feeds == nil {
 		view.Feeds = []SourceStatus{}
@@ -401,7 +407,7 @@ func encodeXtreamSources(sources []XtreamSource, existing []storedSource, key []
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, storedSource{ID: id, Name: strings.TrimSpace(source.Name), Enabled: source.Enabled, Encrypted: sealed})
+		result = append(result, storedSource{ID: id, Name: strings.TrimSpace(source.Name), Enabled: source.Enabled, Encrypted: sealed, CategoriesConfigured: source.CategoriesConfigured, CategoryIDs: append([]string(nil), source.CategoryIDs...)})
 	}
 	return result, nil
 }
@@ -474,7 +480,7 @@ func decodeSettings(stored storedSettings) (Settings, error) {
 		if err := json.Unmarshal(secret, &parts); err != nil || len(parts) != 3 {
 			return Settings{}, errors.New("invalid encrypted Xtream source")
 		}
-		settings.Xtream = append(settings.Xtream, XtreamSource{ID: source.ID, Name: source.Name, BaseURL: parts[0], Username: parts[1], Password: parts[2], Enabled: source.Enabled})
+		settings.Xtream = append(settings.Xtream, XtreamSource{ID: source.ID, Name: source.Name, BaseURL: parts[0], Username: parts[1], Password: parts[2], Enabled: source.Enabled, CategoriesConfigured: source.CategoriesConfigured, CategoryIDs: append([]string(nil), source.CategoryIDs...)})
 	}
 	return settings, nil
 }

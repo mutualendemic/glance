@@ -33,6 +33,9 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	if settings.M3USources[0].URL != defaultM3UURL {
 		t.Fatalf("default M3U source = %q, want static playlist %q", settings.M3USources[0].URL, defaultM3UURL)
 	}
+	if settings.Slides.Photos == nil || *settings.Slides.Photos || settings.Slides.Xtream == nil || *settings.Slides.Xtream {
+		t.Fatal("Photos and Xtream should be hidden in new-user defaults")
+	}
 	if len(settings.Xtream) != 0 {
 		t.Fatalf("new users should not inherit Xtream credentials: %#v", settings.Xtream)
 	}
@@ -57,7 +60,7 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 		Cities:     []config.CityConfig{{ID: "oeiras", Name: "Oeiras", Lat: 38.6979, Lon: -9.3017}},
 		Feeds:      []FeedSource{{ID: "feed-1", Name: "Private RSS", URL: "https://feeds.example/private-token.xml", Enabled: true}},
 		M3USources: []M3USource{{ID: "m3u-1", Name: "Private Playlist", URL: "https://iptv.example/user/password/list.m3u", Enabled: true}},
-		Xtream:     []XtreamSource{{ID: "xt-1", Name: "Private Provider", BaseURL: "https://iptv.example:8443", Username: "secret-user", Password: "secret-pass", Enabled: true}},
+		Xtream:     []XtreamSource{{ID: "xt-1", Name: "Private Provider", BaseURL: "https://iptv.example:8443", Username: "secret-user", Password: "secret-pass", Enabled: true, CategoriesConfigured: true, CategoryIDs: []string{"12", "34"}}},
 	}
 	stored, err := encodeSettingsWithExisting(settings, storedSettings{})
 	if err != nil {
@@ -79,8 +82,8 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 	if decoded.Feeds[0].URL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password {
 		t.Fatal("encrypted sources did not round-trip")
 	}
-	if view := View(decoded); view.Xtream[0].Configured != true {
-		t.Fatal("settings view should report that Xtream is configured without returning credentials")
+	if view := View(decoded); view.Xtream[0].Configured != true || !view.Xtream[0].CategoriesConfigured || !reflect.DeepEqual(view.Xtream[0].CategoryIDs, []string{"12", "34"}) {
+		t.Fatal("settings view should preserve category selection without returning credentials")
 	}
 }
 

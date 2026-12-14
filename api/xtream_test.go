@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -26,7 +27,7 @@ func TestXtreamDeriveStreamBaseFromProviderServerInfo(t *testing.T) {
 	}
 }
 
-func TestXtreamStreamURLKeepsCredentialsServerSide(t *testing.T) {
+func TestXtreamStreamURLBuildsDirectProviderURL(t *testing.T) {
 	base, _ := url.Parse("https://iptv.example:8443/panel/")
 	cfg := xtreamConfig{base: base, username: "demo-user", password: "secret-pass", streamFormat: "m3u8"}
 	streamURL := xtreamStreamURL(cfg, "12345")
@@ -67,64 +68,6 @@ func TestXtreamStreamURLUsesExtensionlessPathForTS(t *testing.T) {
 	}
 }
 
-func TestXtreamRewritePlaylistUsesEncryptedOpaqueAssetTokens(t *testing.T) {
-	base, _ := url.Parse("https://iptv.example:8443")
-	cfg := xtreamConfig{base: base, username: "demo-user", password: "secret-pass"}
-	playlistURL := xtreamStreamURL(cfg, "12345")
-	playlist := []byte("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin?token=abc\"\nsegment001.ts\n/sub/variant.m3u8\n")
-
-	rewritten, err := xtreamRewritePlaylist(cfg, playlistURL, playlist)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(rewritten)
-	if strings.Contains(text, cfg.username) || strings.Contains(text, cfg.password) {
-		t.Fatalf("rewritten playlist leaked account credentials: %s", text)
-	}
-	matches := strings.Count(text, "/api/xtream?action=asset&token=")
-	if matches != 3 {
-		t.Fatalf("expected 3 proxied asset URLs, got %d: %s", matches, text)
-	}
-
-	for _, line := range strings.Split(text, "\n") {
-		if !strings.HasPrefix(line, "/api/xtream?") {
-			continue
-		}
-		proxyURL, err := url.Parse(line)
-		if err != nil {
-			t.Fatal(err)
-		}
-		token := proxyURL.Query().Get("token")
-		if token == "" || strings.Contains(token, cfg.username) || strings.Contains(token, cfg.password) {
-			t.Fatalf("asset token is missing or exposes credentials: %q", token)
-		}
-		assetURL, err := xtreamOpenAsset(cfg, token)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if assetURL.Host != base.Host {
-			t.Fatalf("asset token escaped provider host: %s", assetURL)
-		}
-	}
-}
-
-func TestXtreamRejectsExpiredAndTamperedAssetTokens(t *testing.T) {
-	base, _ := url.Parse("https://iptv.example")
-	cfg := xtreamConfig{base: base, username: "user", password: "password"}
-	token, err := xtreamSealAsset(cfg, xtreamStreamURL(cfg, "7"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := xtreamOpenAsset(cfg, token+"tampered"); err == nil {
-		t.Fatal("tampered asset token should be rejected")
-	}
-	otherCfg := cfg
-	otherCfg.password = "different"
-	if _, err := xtreamOpenAsset(otherCfg, token); err == nil {
-		t.Fatal("asset token sealed with another account should be rejected")
-	}
-}
-
 func TestXtreamSafeIconDoesNotExposeCredentials(t *testing.T) {
 	base, _ := url.Parse("https://iptv.example")
 	cfg := xtreamConfig{base: base, username: "private-user", password: "private-pass"}
@@ -145,82 +88,17 @@ func TestXtreamDecodeTextAcceptsPlainAndBase64Values(t *testing.T) {
 	}
 }
 
-func TestXtreamHandlerFollowsAllowlistedTSRedirect(t *testing.T) {
-	t.Setenv("VERCEL", "")
-	t.Setenv("GLANCE_PASSCODE", "")
-	t.Setenv("XTREAM_USERNAME", "private-user")
-	t.Setenv("XTREAM_PASSWORD", "private-pass")
-	t.Setenv("XTREAM_STREAM_FORMAT", "ts")
-	media := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "video/mp2t")
-		_, _ = w.Write([]byte("redirected-mpeg-ts"))
-	}))
-	defer media.Close()
-	mediaHost := strings.TrimPrefix(media.URL, "http://")
-	t.Setenv("XTREAM_REDIRECT_HOSTS", mediaHost)
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/live/private-user/private-pass/123" || r.URL.Path == "/private-user/private-pass/123" {
-			http.Redirect(w, r, media.URL+"/live.ts", http.StatusFound)
-			return
-		}
-		if r.URL.Path == "/player_api.php" {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{}`))
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	defer provider.Close()
-	t.Setenv("XTREAM_BASE_URL", provider.URL)
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/xtream?action=stream&stream_id=123", nil)
-	XtreamHandler(recorder, request)
-	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "video/mp2t" || recorder.Body.String() != "redirected-mpeg-ts" {
-		t.Fatalf("unexpected redirected TS response: %d %q %q", recorder.Code, recorder.Header().Get("Content-Type"), recorder.Body.String())
-	}
-}
-
-func TestXtreamHandlerProxiesExtensionlessTS(t *testing.T) {
-	t.Setenv("VERCEL", "")
-	t.Setenv("GLANCE_PASSCODE", "")
-	t.Setenv("XTREAM_USERNAME", "private-user")
-	t.Setenv("XTREAM_PASSWORD", "private-pass")
-	t.Setenv("XTREAM_STREAM_FORMAT", "ts")
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/private-user/private-pass/123" {
-			w.Header().Set("Content-Type", "video/mp2t")
-			_, _ = w.Write([]byte("mpeg-ts-data"))
-			return
-		}
-		if r.URL.Path == "/player_api.php" {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{}`))
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	defer provider.Close()
-	t.Setenv("XTREAM_BASE_URL", provider.URL)
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/xtream?action=stream&stream_id=123", nil)
-	XtreamHandler(recorder, request)
-	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "video/mp2t" || recorder.Body.String() != "mpeg-ts-data" {
-		t.Fatalf("unexpected TS proxy response: %d %q %q", recorder.Code, recorder.Header().Get("Content-Type"), recorder.Body.String())
-	}
-}
-
 func TestXtreamHandlerServesNormalizedCategoriesChannelsAndEPG(t *testing.T) {
 	t.Setenv("VERCEL", "")
 	t.Setenv("GLANCE_PASSCODE", "")
 	t.Setenv("XTREAM_USERNAME", "private-user")
 	t.Setenv("XTREAM_PASSWORD", "private-pass")
 	t.Setenv("XTREAM_STREAM_FORMAT", "m3u8")
+	var mediaRequests atomic.Int32
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/live/private-user/private-pass/123.m3u8" {
-			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-			_, _ = w.Write([]byte("#EXTM3U\n#EXTINF:5,Live\nsegment.ts\n"))
+		if strings.HasPrefix(r.URL.Path, "/live/") {
+			mediaRequests.Add(1)
+			http.Error(w, "media must not pass through the server", http.StatusInternalServerError)
 			return
 		}
 		if r.URL.Path != "/player_api.php" || r.URL.Query().Get("username") != "private-user" || r.URL.Query().Get("password") != "private-pass" {
@@ -235,6 +113,10 @@ func TestXtreamHandlerServesNormalizedCategoriesChannelsAndEPG(t *testing.T) {
 			_, _ = w.Write([]byte(`[{"stream_id":123,"name":"RTP 1","category_id":1,"num":7,"stream_icon":"https://iptv.example/rtp.png"}]`))
 		case "get_short_epg":
 			_, _ = w.Write([]byte(`{"epg_listings":[{"title":"TmV3cyBub3c=","description":"","start":"2025-01-01 10:00:00","end":"2025-01-01 11:00:00","start_timestamp":"1735725600","stop_timestamp":"1735729200"}]}`))
+		case "get_simple_data_table":
+			_, _ = w.Write([]byte(`[{"title":"TmV3cyBub3c=","start":"2025-01-01 10:00:00","end":"2025-01-01 11:00:00"},{"title":"TmV4dCBzaG93","start":"2025-01-01 11:00:00","end":"2025-01-01 12:00:00"}]`))
+		case "":
+			_, _ = w.Write([]byte(`{}`))
 		default:
 			http.Error(w, "unexpected action", http.StatusBadRequest)
 		}
@@ -262,16 +144,20 @@ func TestXtreamHandlerServesNormalizedCategoriesChannelsAndEPG(t *testing.T) {
 	if channels.Code != http.StatusOK || json.Unmarshal(channels.Body.Bytes(), &channelRows) != nil || len(channelRows) != 1 {
 		t.Fatalf("unexpected channels response: %d %s", channels.Code, channels.Body.String())
 	}
-	if channelRows[0].StreamID != "123" || channelRows[0].StreamURL != "/api/xtream?action=stream&stream_id=123" {
-		t.Fatalf("unexpected normalized channel: %+v", channelRows[0])
+	expectedDirectURL := provider.URL + "/live/private-user/private-pass/123.m3u8"
+	if channelRows[0].StreamID != "123" || channelRows[0].StreamURL != expectedDirectURL {
+		t.Fatalf("unexpected direct channel URL: %+v", channelRows[0])
 	}
-	if strings.Contains(channels.Body.String(), "private-pass") {
-		t.Fatal("channel JSON must not expose provider credentials")
+	if !strings.Contains(channels.Body.String(), "private-pass") {
+		t.Fatal("direct playback URL should include the selected account's provider credentials")
+	}
+	if mediaRequests.Load() != 0 {
+		t.Fatalf("provider media requests must not pass through the server, got %d", mediaRequests.Load())
 	}
 
 	stream := call("action=stream&stream_id=123")
-	if stream.Code != http.StatusOK || strings.Contains(stream.Body.String(), "private-user") || strings.Contains(stream.Body.String(), "private-pass") || !strings.Contains(stream.Body.String(), "/api/xtream?action=asset&token=") {
-		t.Fatalf("unexpected proxied stream manifest: %d %s", stream.Code, stream.Body.String())
+	if stream.Code != http.StatusBadRequest || strings.Contains(stream.Body.String(), "#EXTM3U") {
+		t.Fatalf("server stream relay should be disabled: %d %s", stream.Code, stream.Body.String())
 	}
 
 	epg := call("action=epg&stream_id=123")
@@ -281,5 +167,10 @@ func TestXtreamHandlerServesNormalizedCategoriesChannelsAndEPG(t *testing.T) {
 	}
 	if programs[0].Title != "News now" || programs[0].StartTimestamp != "1735725600" {
 		t.Fatalf("unexpected normalized EPG program: %+v", programs[0])
+	}
+
+	fullEPG := call("action=epg&stream_id=123&full=1")
+	if fullEPG.Code != http.StatusOK || json.Unmarshal(fullEPG.Body.Bytes(), &programs) != nil || len(programs) != 2 || programs[1].Title != "Next show" {
+		t.Fatalf("unexpected full EPG response: %d %s", fullEPG.Code, fullEPG.Body.String())
 	}
 }

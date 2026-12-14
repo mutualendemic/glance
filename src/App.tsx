@@ -352,7 +352,7 @@ function clearCachedDashboardData(): void {
     var removeKeys: string[] = [];
     for (var i = 0; i < window.localStorage.length; i++) {
       var key = window.localStorage.key(i);
-      if (key && key.indexOf('glance-xtream-epg-v1:') === 0) removeKeys.push(key);
+      if (key && (key.indexOf('glance-xtream-epg-v1:') === 0 || key.indexOf('glance-m3u-preflight-v1:') === 0)) removeKeys.push(key);
     }
     removeStorageKeys(removeKeys);
   } catch (_err) {

@@ -4,7 +4,7 @@ import { LocationMapPicker } from './LocationMapPicker';
 interface CitySetting { id: string; name: string; region: string; lat: number; lon: number; timezone: string; }
 interface StockSetting { symbol: string; label: string; name: string; format: 'currency' | 'points' | 'yield'; }
 interface SourceSetting { id: string; name: string; enabled: boolean; configured: boolean; url: string; }
-interface XtreamSetting { id: string; name: string; enabled: boolean; configured: boolean; baseUrl: string; username: string; password: string; }
+interface XtreamSetting { id: string; name: string; enabled: boolean; configured: boolean; baseUrl: string; username: string; password: string; categoriesConfigured?: boolean; categoryIds?: string[]; }
 interface SlideSettings { weather: boolean; stocks: boolean; calendar: boolean; world: boolean; news: boolean; photos: boolean; streams: boolean; xtream: boolean; }
 interface SettingsForm {
   units: 'C' | 'F'; timeFormat: '12h' | '24h'; cities: CitySetting[];
@@ -46,7 +46,7 @@ function makeId(prefix: string): string {
 function blankSettings(): SettingsForm {
   return {
     units: 'C', timeFormat: '24h', cities: [], stocks: { defaultRange: '1d', symbols: [] },
-    slides: { weather: true, stocks: true, calendar: true, world: true, news: true, photos: true, streams: true, xtream: true },
+    slides: { weather: true, stocks: true, calendar: true, world: true, news: true, photos: false, streams: true, xtream: false },
     feeds: [], m3uSources: [], xtreamSources: [],
   };
 }
@@ -84,12 +84,12 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
       slides: {
         weather: savedSlides.weather !== false, stocks: savedSlides.stocks !== false,
         calendar: savedSlides.calendar !== false, world: savedSlides.world !== false,
-        news: savedSlides.news !== false, photos: savedSlides.photos !== false,
-        streams: savedSlides.streams !== false, xtream: savedSlides.xtream !== false,
+        news: savedSlides.news !== false, photos: savedSlides.photos === true,
+        streams: savedSlides.streams !== false, xtream: savedSlides.xtream === true,
       },
       feeds: (view.feeds || []).map(function (source: any) { return { ...source, url: '' }; }),
       m3uSources: (view.m3uSources || []).map(function (source: any) { return { ...source, url: '' }; }),
-      xtreamSources: (view.xtreamSources || []).map(function (source: any) { return { ...source, baseUrl: '', username: '', password: '' }; }),
+      xtreamSources: (view.xtreamSources || []).map(function (source: any) { return { ...source, baseUrl: '', username: '', password: '', categoriesConfigured: source.categoriesConfigured === true, categoryIds: Array.isArray(source.categoryIds) ? source.categoryIds : [] }; }),
     });
   }
 
@@ -126,7 +126,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
     setForm(function (previous) {
       var next = Object.assign({}, previous);
       if (kind === 'xtreamSources') {
-        next.xtreamSources = previous.xtreamSources.concat([{ id: makeId('xtream'), name: '', enabled: true, configured: false, baseUrl: '', username: '', password: '' }]);
+        next.xtreamSources = previous.xtreamSources.concat([{ id: makeId('xtream'), name: '', enabled: true, configured: false, baseUrl: '', username: '', password: '', categoriesConfigured: false, categoryIds: [] }]);
       } else {
         var entry: SourceSetting = { id: makeId(kind), name: '', enabled: true, configured: false, url: '' };
         next[kind] = previous[kind].concat([entry]);
@@ -376,7 +376,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
             </section> : null}
 
             {activePage === 'xtream' ? <section class="settings-section">
-              <div class="settings-section-heading"><div><h2>Xtream providers</h2><p>Credentials are encrypted in MongoDB and not returned to the browser.</p></div><button type="button" class="settings-add" onClick={function () { addSource('xtreamSources'); }}>Add provider</button></div>
+              <div class="settings-section-heading"><div><h2>Xtream providers</h2><p>Credentials are encrypted in MongoDB and are not returned by settings. Direct stream URLs, which may contain provider credentials, are sent to your browser for playback. Choose visible categories from the Xtream dashboard.</p></div><button type="button" class="settings-add" onClick={function () { addSource('xtreamSources'); }}>Add provider</button></div>
               {sectionToggle('xtream')}
               {form.xtreamSources.length === 0 ? <div class="settings-empty">No Xtream providers configured.</div> : null}
               {form.xtreamSources.map(function (source) {

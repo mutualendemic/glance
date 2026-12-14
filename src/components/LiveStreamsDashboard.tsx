@@ -1,15 +1,55 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import type Hls from 'hls.js';
 import type { MediaPlayerClass } from 'dashjs';
 
 var STREAMS_API_URL = '/api/streams';
 var DEFAULT_STREAMS_PER_PAGE = 4;
-var STREAMS_PAGE_STEP = 4;
-var MAX_STREAMS_PER_PAGE = 20;
+var STREAMS_TILE_COUNT_KEY = 'glance-m3u-tile-count-v1';
+var STREAM_STATUS_CACHE_PREFIX = 'glance-m3u-preflight-v1:';
+var STREAM_STATUS_TTL_MS = 30 * 60 * 1000;
+var STREAM_STATUS_CACHE_LIMIT = 4000;
 var STREAM_ROTATE_MS = 60 * 1000;
 
-function defaultStreamQuality() {
-  return '360p';
+interface StreamStatusEntry { available: boolean; checkedAt: number; }
+type StreamStatusCache = Record<string, StreamStatusEntry>;
+
+function streamStatusCacheKey(sourceID: string): string {
+  return STREAM_STATUS_CACHE_PREFIX + (sourceID || 'server');
+}
+
+function streamFingerprint(url: string): string {
+  var hash = 2166136261;
+  for (var i = 0; i < url.length; i++) {
+    hash ^= url.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+function readStreamStatusCache(sourceID: string): StreamStatusCache {
+  var stored = readStorageJSON<StreamStatusCache>(streamStatusCacheKey(sourceID));
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+  var now = Date.now();
+  var result: StreamStatusCache = {};
+  var saved = stored;
+  Object.keys(saved).forEach(function (key) {
+    var entry = saved[key];
+    if (!entry || typeof entry.available !== 'boolean' || !Number.isFinite(entry.checkedAt) || now - entry.checkedAt >= STREAM_STATUS_TTL_MS) return;
+    result[key] = entry;
+  });
+  return result;
+}
+
+function saveStreamStatusCache(sourceID: string, cache: StreamStatusCache): void {
+  var keys = Object.keys(cache);
+  if (keys.length > STREAM_STATUS_CACHE_LIMIT) {
+    keys.sort(function (a, b) { return cache[b].checkedAt - cache[a].checkedAt; });
+    var trimmed: StreamStatusCache = {};
+    keys.slice(0, STREAM_STATUS_CACHE_LIMIT).forEach(function (key) { trimmed[key] = cache[key]; });
+    cache = trimmed;
+  }
+  writeStorageJSON(streamStatusCacheKey(sourceID), cache);
 }
 
 interface LiveStream {
@@ -19,7 +59,6 @@ interface LiveStream {
   format?: 'hls' | 'dash' | 'drm';
   externalUrl?: string;
   clearKeys?: { [keyId: string]: string };
-  qualities?: { [quality: string]: string };
 }
 
 interface StreamSourceStatus { id: string; name: string; enabled: boolean; configured: boolean; }
@@ -36,14 +75,202 @@ interface LiveStreamsDashboardProps {
   onUnauthorized?: () => void;
 }
 
+var STREAM_PROBE_CONCURRENCY = 4;
+var STREAM_PROBE_TIMEOUT_MS = 5000;
+var STREAM_PROBE_MAX_MANIFEST_CHARS = 1024 * 1024;
+
+function createProbeRequest(parentSignal: AbortSignal) {
+  var controller = new AbortController();
+  var abortFromParent = function () { controller.abort(); };
+  parentSignal.addEventListener('abort', abortFromParent);
+  if (parentSignal.aborted) controller.abort();
+  var timeout = window.setTimeout(function () { controller.abort(); }, STREAM_PROBE_TIMEOUT_MS);
+  return {
+    signal: controller.signal,
+    cleanup: function () {
+      window.clearTimeout(timeout);
+      parentSignal.removeEventListener('abort', abortFromParent);
+    },
+  };
+}
+
+async function readProbeManifestBody(response: Response): Promise<string | null> {
+  var contentLength = Number(response.headers.get('Content-Length'));
+  if (Number.isFinite(contentLength) && contentLength > STREAM_PROBE_MAX_MANIFEST_CHARS) {
+    if (response.body) void response.body.cancel().catch(function () {});
+    return null;
+  }
+  if (!response.body) {
+    var plainBody = await response.text();
+    return plainBody.length <= STREAM_PROBE_MAX_MANIFEST_CHARS ? plainBody : null;
+  }
+
+  var reader = response.body.getReader();
+  var decoder = new TextDecoder();
+  var body = '';
+  try {
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      body += decoder.decode(chunk.value, { stream: true });
+      if (body.length > STREAM_PROBE_MAX_MANIFEST_CHARS) {
+        void reader.cancel().catch(function () {});
+        return null;
+      }
+    }
+    body += decoder.decode();
+    return body.length <= STREAM_PROBE_MAX_MANIFEST_CHARS ? body : null;
+  } catch (_error) {
+    void reader.cancel().catch(function () {});
+    return null;
+  }
+}
+
+async function fetchProbeManifest(url: string, parentSignal: AbortSignal): Promise<string | null> {
+  var request = createProbeRequest(parentSignal);
+  try {
+    var response = await fetch(url, {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      signal: request.signal,
+    });
+    if (!response.ok) {
+      if (response.body) void response.body.cancel().catch(function () {});
+      return null;
+    }
+    return await readProbeManifestBody(response);
+  } catch (_error) {
+    return null;
+  } finally {
+    request.cleanup();
+  }
+}
+
+async function probeDirectResource(url: string, parentSignal: AbortSignal): Promise<boolean> {
+  var request = createProbeRequest(parentSignal);
+  try {
+    var response = await fetch(url, {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      headers: { Range: 'bytes=0-0' },
+      signal: request.signal,
+    });
+    if (response.body) void response.body.cancel().catch(function () {});
+    return response.ok;
+  } catch (_error) {
+    return false;
+  } finally {
+    request.cleanup();
+  }
+}
+
+function resolveProbeURL(reference: string, baseURL: string): string | null {
+  try {
+    return new URL(reference.trim(), baseURL).toString();
+  } catch (_error) {
+    return null;
+  }
+}
+
+function firstHLSReferences(body: string, baseURL: string) {
+  var lines = body.split(/\r?\n/).map(function (line) { return line.trim(); });
+  var variants: string[] = [];
+  var segments: string[] = [];
+  var keys: string[] = [];
+  for (var index = 0; index < lines.length; index++) {
+    var line = lines[index];
+    if (line.indexOf('#EXT-X-STREAM-INF:') === 0) {
+      for (var variantIndex = index + 1; variantIndex < lines.length; variantIndex++) {
+        if (lines[variantIndex] && lines[variantIndex].charAt(0) !== '#') {
+          var variantURL = resolveProbeURL(lines[variantIndex], baseURL);
+          if (variantURL) variants.push(variantURL);
+          break;
+        }
+      }
+    } else if (line.indexOf('#EXT-X-KEY:') === 0 && !/METHOD=NONE/i.test(line)) {
+      var keyMatch = line.match(/URI="([^"]+)"/i);
+      if (keyMatch) {
+        var keyURL = resolveProbeURL(keyMatch[1], baseURL);
+        if (keyURL) keys.push(keyURL);
+      }
+    } else if (line && line.charAt(0) !== '#') {
+      var segmentURL = resolveProbeURL(line, baseURL);
+      if (segmentURL) segments.push(segmentURL);
+    }
+  }
+  return { variants: variants, keys: keys, segments: segments };
+}
+
+async function probeHLS(url: string, parentSignal: AbortSignal, depth: number): Promise<boolean> {
+  if (depth > 3 || parentSignal.aborted) return false;
+  var body = await fetchProbeManifest(url, parentSignal);
+  if (!body || body.indexOf('#EXTM3U') < 0) return false;
+  var refs = firstHLSReferences(body, url);
+  if (refs.variants.length > 0) {
+    for (var index = 0; index < Math.min(refs.variants.length, 4); index++) {
+      if (await probeHLS(refs.variants[index], parentSignal, depth + 1)) return true;
+    }
+    return false;
+  }
+  if (refs.segments.length === 0) return false;
+  if (refs.keys.length > 0 && !(await probeDirectResource(refs.keys[0], parentSignal))) return false;
+  return probeDirectResource(refs.segments[0], parentSignal);
+}
+
+function firstDASHResource(body: string, manifestURL: string): string | null {
+  var documentXML = new DOMParser().parseFromString(body, 'application/xml');
+  if (documentXML.querySelector('parsererror')) return null;
+  var baseElement = documentXML.querySelector('BaseURL');
+  var baseURL = resolveProbeURL(baseElement && baseElement.textContent ? baseElement.textContent : '.', manifestURL) || manifestURL;
+  var template = documentXML.querySelector('SegmentTemplate[media]');
+  if (template) {
+    var media = template.getAttribute('media') || '';
+    var representation = template.closest('Representation') || documentXML.querySelector('Representation');
+    var representationID = representation ? representation.getAttribute('id') || '' : '';
+    var bandwidth = representation ? representation.getAttribute('bandwidth') || '' : '';
+    var startNumber = template.getAttribute('startNumber') || '1';
+    var timeline = template.querySelector('SegmentTimeline > S');
+    var firstTime = timeline ? timeline.getAttribute('t') || '0' : '0';
+    media = media
+      .replace(/\$RepresentationID\$/g, representationID)
+      .replace(/\$Bandwidth\$/g, bandwidth)
+      .replace(/\$Number(?:%0\d+d)?\$/g, startNumber)
+      .replace(/\$Time\$/g, firstTime)
+      .replace(/\$\$/g, '$');
+    if (media && media.indexOf('$') < 0) return resolveProbeURL(media, baseURL);
+  }
+  var segment = documentXML.querySelector('SegmentURL[media]');
+  if (segment) return resolveProbeURL(segment.getAttribute('media') || '', baseURL);
+  return null;
+}
+
+async function probeDASH(url: string, parentSignal: AbortSignal): Promise<boolean> {
+  var body = await fetchProbeManifest(url, parentSignal);
+  if (!body || body.indexOf('<MPD') < 0) return false;
+  var resourceURL = firstDASHResource(body, url);
+  return resourceURL ? probeDirectResource(resourceURL, parentSignal) : false;
+}
+
+function preflightDirectStream(stream: LiveStream, signal: AbortSignal): Promise<boolean> {
+  if (stream.format === 'drm' && (!stream.clearKeys || Object.keys(stream.clearKeys).length === 0)) return Promise.resolve(false);
+  var isDASH = stream.format === 'dash' || stream.format === 'drm' || /\.mpd(?:$|[?#])/i.test(stream.url);
+  return isDASH ? probeDASH(stream.url, signal) : probeHLS(stream.url, signal, 0);
+}
+
 interface LiveStreamTileProps {
   stream: LiveStream;
   isActive: boolean;
   audible: boolean;
   pageSize: number;
-  quality: string;
   onToggleSound: (url: string, audible: boolean) => void;
   onRefresh: () => void;
+  onUnavailable: (url: string) => void;
 }
 
 function LiveStreamTile(props: LiveStreamTileProps) {
@@ -67,6 +294,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
       if (!video || !props.isActive) return;
       if (props.stream.format === 'drm' && (!props.stream.clearKeys || Object.keys(props.stream.clearKeys).length === 0)) {
         setStatus('DRM keys unavailable');
+        props.onUnavailable(props.stream.url);
         return;
       }
       var mediaElement = video;
@@ -114,6 +342,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
           startHlsPlayback();
         } else {
           setStatus(detail ? 'Unavailable: ' + detail : 'Unavailable');
+          props.onUnavailable(props.stream.url);
         }
       }
       function markMediaFailed() {
@@ -129,6 +358,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
             if (!alive) return;
             if (!dashModule.supportsMediaSource()) {
               setStatus('DASH unsupported');
+              props.onUnavailable(props.stream.url);
               return;
             }
             dashPlayer = dashModule.MediaPlayer().create();
@@ -136,16 +366,6 @@ function LiveStreamTile(props: LiveStreamTileProps) {
               dashPlayer.setProtectionData({
                 'org.w3.clearkey': { clearkeys: props.stream.clearKeys },
               });
-            }
-            var dashQualityBitrate = props.quality === '240p'
-              ? 400
-              : props.quality === '360p'
-                ? 700
-                : props.quality === '480p'
-                  ? 1400
-                  : props.quality === '720p' ? 3000 : 0;
-            if (dashQualityBitrate > 0) {
-              dashPlayer.updateSettings({ streaming: { abr: { maxBitrate: { video: dashQualityBitrate } } } });
             }
             dashPlayer.on('error', function (event: any) {
               if (!alive) return;
@@ -157,7 +377,10 @@ function LiveStreamTile(props: LiveStreamTileProps) {
             dashPlayer.initialize(mediaElement, props.stream.url, true);
           })
           .catch(function () {
-            if (alive) setStatus('DASH unavailable');
+            if (alive) {
+              setStatus('DASH unavailable');
+              props.onUnavailable(props.stream.url);
+            }
           });
       }
 
@@ -171,6 +394,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
             var HlsRuntime = hlsModule.default;
             if (!HlsRuntime.isSupported()) {
               setStatus('HLS unsupported');
+              props.onUnavailable(props.stream.url);
               return;
             }
             mediaElement.pause();
@@ -188,19 +412,6 @@ function LiveStreamTile(props: LiveStreamTileProps) {
             });
             hls.on(HlsRuntime.Events.MANIFEST_PARSED, function () {
               if (alive) setStatus('Starting video');
-              if (props.quality !== 'auto' && hls && hls.levels.length > 1) {
-                var targetHeight = parseInt(props.quality, 10);
-                var selectedLevel = -1;
-                for (var levelIndex = 0; levelIndex < hls.levels.length; levelIndex++) {
-                  var levelHeight = hls.levels[levelIndex].height || 0;
-                  if (levelHeight > 0 && levelHeight <= targetHeight && (selectedLevel < 0 || levelHeight > hls.levels[selectedLevel].height)) {
-                    selectedLevel = levelIndex;
-                  }
-                }
-                if (selectedLevel < 0) selectedLevel = 0;
-                hls.autoLevelCapping = selectedLevel;
-                hls.currentLevel = selectedLevel;
-              }
               mediaElement.play().catch(function (playError) {
                 if (alive) setStatus('Tap to play' + (playError && playError.name ? ': ' + playError.name : ''));
               });
@@ -219,7 +430,10 @@ function LiveStreamTile(props: LiveStreamTileProps) {
             });
           })
           .catch(function () {
-            if (alive) setStatus('HLS unavailable');
+            if (alive) {
+              setStatus('HLS unavailable');
+              props.onUnavailable(props.stream.url);
+            }
           });
       }
 
@@ -257,7 +471,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
         mediaElement.load();
       };
     },
-    [props.stream.url, props.isActive, props.quality, retryKey]
+    [props.stream.url, props.isActive, retryKey]
   );
 
   useEffect(
@@ -434,16 +648,19 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   var _loadingState = useState(false);
   var loading = _loadingState[0];
   var setLoading = _loadingState[1];
+  var _probeProgressState = useState({ done: 0, total: 0 });
+  var probeProgress = _probeProgressState[0];
+  var setProbeProgress = _probeProgressState[1];
   var _errorState = useState<string | null>(null);
   var error = _errorState[0];
   var setError = _errorState[1];
   var _startState = useState(0);
   var startIndex = _startState[0];
   var setStartIndex = _startState[1];
-  var _qualityState = useState(defaultStreamQuality());
-  var quality = _qualityState[0];
-  var setQuality = _qualityState[1];
-  var _pageSizeState = useState(DEFAULT_STREAMS_PER_PAGE);
+  var _pageSizeState = useState<number>(function () {
+    var saved = readStorageJSON<number>(STREAMS_TILE_COUNT_KEY);
+    return saved === 4 || saved === 8 || saved === 12 || saved === 16 || saved === 20 ? saved : DEFAULT_STREAMS_PER_PAGE;
+  });
   var pageSize = _pageSizeState[0];
   var setPageSize = _pageSizeState[1];
   var _rotateState = useState(true);
@@ -456,6 +673,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   var retryKey = _retryState[0];
   var setRetryKey = _retryState[1];
   var swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  var lastRetryHandledRef = useRef(0);
   var suppressSwipeClickRef = useRef(false);
   var gridRef = useRef<HTMLElement>(null);
   var _gridLayoutState = useState({ columns: 2, rows: 2 });
@@ -466,11 +684,16 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
     function () {
       if (!props.isActive) return;
       var cancelled = false;
+      var forceRecheck = retryKey > lastRetryHandledRef.current;
+      if (forceRecheck) lastRetryHandledRef.current = retryKey;
+      var probeController = new AbortController();
       setLoading(true);
       setError(null);
+      setStreams([]);
+      setProbeProgress({ done: 0, total: 0 });
       var requestParams = new URLSearchParams();
       if (selectedSource) requestParams.set('source_id', selectedSource);
-      if (retryKey > 0) requestParams.set('refresh', '1');
+      if (forceRecheck) requestParams.set('refresh', '1');
       var requestQuery = requestParams.toString();
       var requestUrl = STREAMS_API_URL + (requestQuery ? '?' + requestQuery : '');
       fetch(requestUrl, { credentials: 'same-origin', cache: 'no-store' })
@@ -487,14 +710,72 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
           var list = payload && Array.isArray(payload.streams) ? payload.streams : [];
           var availableSources = payload && Array.isArray(payload.sources) ? payload.sources : [];
           setSources(availableSources);
-          if (!selectedSource && payload.activeSource && availableSources.length > 0) setSelectedSource(payload.activeSource);
-          setStreams(list);
-          setStartIndex(0);
-          if (list.length === 0 && availableSources.length > 0 && availableSources.every(function (source) { return !source.enabled; })) {
-            setError('Enable an M3U source in Dashboard settings to load channels.');
-          } else if (list.length === 0 && availableSources.length > 0) {
-            setError('No compatible TV streams were found in this playlist.');
+          if (!selectedSource && payload.activeSource && availableSources.length > 0) {
+            setSelectedSource(payload.activeSource);
+            return;
           }
+          setStartIndex(0);
+          if (list.length === 0) {
+            if (availableSources.length > 0 && availableSources.every(function (source) { return !source.enabled; })) {
+              setError('Enable an M3U source in Dashboard settings to load channels.');
+            } else {
+              setError('No compatible TV streams were found in this playlist.');
+            }
+            return;
+          }
+
+          var cache = forceRecheck ? {} : readStreamStatusCache(selectedSource || payload.activeSource || 'server');
+          var results = new Array<boolean>(list.length).fill(false);
+          var pending: number[] = [];
+          var checked = 0;
+          list.forEach(function (stream, index) {
+            var cached = cache[streamFingerprint(stream.url)];
+            if (cached && Date.now() - cached.checkedAt < STREAM_STATUS_TTL_MS) {
+              results[index] = cached.available;
+              checked += 1;
+            } else {
+              pending.push(index);
+            }
+          });
+          setProbeProgress({ done: checked, total: list.length });
+          setStreams(list.filter(function (_stream, index) { return results[index]; }));
+          if (pending.length === 0) {
+            if (!results.some(function (available) { return available; })) {
+              setError('No streams passed the browser availability check. Failed, CORS-blocked, and timed-out streams are hidden.');
+            }
+            return;
+          }
+          var nextIndex = 0;
+          async function probeWorker() {
+            while (!cancelled) {
+              var queueIndex = nextIndex;
+              nextIndex += 1;
+              if (queueIndex >= pending.length) return;
+              var index = pending[queueIndex];
+              var available = false;
+              try {
+                available = await preflightDirectStream(list[index], probeController.signal);
+              } catch (_probeError) {
+                available = false;
+              }
+              if (cancelled) return;
+              results[index] = available;
+              cache[streamFingerprint(list[index].url)] = { available: available, checkedAt: Date.now() };
+              saveStreamStatusCache(selectedSource || payload.activeSource || 'server', cache);
+              checked += 1;
+              setProbeProgress({ done: checked, total: list.length });
+              setStreams(list.filter(function (_stream, resultIndex) { return results[resultIndex]; }));
+            }
+          }
+          var workers = [];
+          for (var workerIndex = 0; workerIndex < Math.min(STREAM_PROBE_CONCURRENCY, pending.length); workerIndex++) {
+            workers.push(probeWorker());
+          }
+          return Promise.all(workers).then(function () {
+            if (!cancelled && !results.some(function (available) { return available; })) {
+              setError('No streams passed the browser availability check. Failed, CORS-blocked, and timed-out streams are hidden.');
+            }
+          });
         })
         .catch(function (fetchError) {
           if (cancelled || (fetchError && fetchError.name === 'AbortError')) return;
@@ -505,6 +786,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
         });
       return function () {
         cancelled = true;
+        probeController.abort();
       };
     },
     [props.isActive, retryKey, selectedSource]
@@ -512,7 +794,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
 
   useEffect(
     function () {
-      if (!props.isActive || !rotate || streams.length <= pageSize) return;
+      if (!props.isActive || !rotate || loading || streams.length <= pageSize) return;
       var timer = window.setInterval(function () {
         setStartIndex(function (current) {
           var next = current + pageSize;
@@ -524,7 +806,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
         window.clearInterval(timer);
       };
     },
-    [props.isActive, rotate, streams.length, pageSize]
+    [props.isActive, rotate, loading, streams.length, pageSize]
   );
 
   var visibleStreams = streams.slice(startIndex, startIndex + pageSize);
@@ -623,14 +905,25 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
     suppressSwipeClickRef.current = false;
   }
 
-  function handleQualityChange(event: Event) {
-    var select = event.currentTarget as HTMLSelectElement;
-    setQuality(select.value);
-    setAudibleURL(null);
+  function handleTileCountChange(event: Event) {
+    var count = Number((event.currentTarget as HTMLSelectElement).value);
+    if ([4, 8, 12, 16, 20].indexOf(count) < 0) return;
+    setPageSize(count);
+    setStartIndex(0);
+    writeStorageJSON(STREAMS_TILE_COUNT_KEY, count);
   }
 
   function toggleStreamSound(url: string, audible: boolean) {
     setAudibleURL(audible ? url : null);
+  }
+
+  function hideUnavailableStream(url: string) {
+    var cache = readStreamStatusCache(selectedSource || 'server');
+    cache[streamFingerprint(url)] = { available: false, checkedAt: Date.now() };
+    saveStreamStatusCache(selectedSource || 'server', cache);
+    setStreams(function (current) { return current.filter(function (stream) { return stream.url !== url; }); });
+    setStartIndex(0);
+    setAudibleURL(function (current) { return current === url ? null : current; });
   }
 
   return (
@@ -640,12 +933,22 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
           <div class="live-streams-eyebrow">GLANCE · LIVE TV</div>
           <h1>Live streams</h1>
           <p>
-            {streams.length > 0
-              ? String(pageSize) + ' channels at once · group ' + String(currentGroup) + ' of ' + String(totalGroups)
-              : sources.length > 0 ? 'Channels from your configured M3U playlist' : 'Portuguese TV channels from the M3UPT playlist'}
+            {probeProgress.total > 0
+              ? loading
+                ? 'Browser status check ' + String(probeProgress.done) + '/' + String(probeProgress.total) + ' · ' + String(streams.length) + ' confirmed'
+                : String(streams.length) + ' streams confirmed · ' + String(probeProgress.total - streams.length) + ' hidden after browser checks'
+              : streams.length > 0
+                ? String(pageSize) + ' channels at once'
+                : sources.length > 0 ? 'Channels from your configured M3U playlist' : 'Portuguese TV channels from the M3UPT playlist'}
           </p>
         </div>
         <div class="live-streams-controls">
+          <label class="live-stream-quality">
+            <span>Tiles</span>
+            <select value={pageSize} onChange={handleTileCountChange} aria-label="Number of M3U tiles to display">
+              {[4, 8, 12, 16, 20].map(function (count) { return <option value={count}>{count}</option>; })}
+            </select>
+          </label>
           {sources.filter(function (source) { return source.enabled && source.configured; }).length > 1 ? (
             <label class="live-stream-quality">
               <span>Playlist</span>
@@ -656,41 +959,10 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
               </select>
             </label>
           ) : null}
-          <label class="live-stream-quality">
-            <span>Quality</span>
-            <select value={quality} onChange={handleQualityChange} aria-label="Stream quality">
-              <option value="auto">Auto</option>
-              <option value="240p">240p</option>
-              <option value="360p">360p</option>
-              <option value="480p">480p</option>
-              <option value="720p">720p</option>
-            </select>
-          </label>
-          {streams.length > 0 && pageSize < MAX_STREAMS_PER_PAGE ? (
-            <button
-              type="button"
-              class="live-stream-control live-stream-next"
-              onClick={function () {
-                setPageSize(Math.min(pageSize + STREAMS_PAGE_STEP, MAX_STREAMS_PER_PAGE));
-                setStartIndex(0);
-                setAudibleURL(null);
-              }}
-            >
-              Show more · {String(Math.min(pageSize + STREAMS_PAGE_STEP, MAX_STREAMS_PER_PAGE))}/20
-            </button>
-          ) : null}
-          {pageSize > DEFAULT_STREAMS_PER_PAGE ? (
-            <button
-              type="button"
-              class="live-stream-control"
-              onClick={function () {
-                setPageSize(Math.max(pageSize - STREAMS_PAGE_STEP, DEFAULT_STREAMS_PER_PAGE));
-                setStartIndex(0);
-                setAudibleURL(null);
-              }}
-            >
-              Show fewer
-            </button>
+          {streams.length > 0 ? (
+            <span class="live-stream-group-number" aria-live="polite">
+              Group {String(currentGroup)} / {String(totalGroups)}
+            </span>
           ) : null}
           {streams.length > pageSize ? (
             <>
@@ -702,14 +974,16 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
               >
                 {rotate ? 'Pause rotation' : 'Resume rotation'}
               </button>
-              <button type="button" class="live-stream-control" onClick={previousGroup}>
-                <span aria-hidden="true">←</span> Previous group
-              </button>
-              <button type="button" class="live-stream-control live-stream-next" onClick={advanceGroup}>
-                Next group <span aria-hidden="true">→</span>
-              </button>
             </>
           ) : null}
+          <button
+            type="button"
+            class="live-stream-control"
+            disabled={loading}
+            onClick={function () { setRetryKey(retryKey + 1); }}
+          >
+            {loading ? 'Checking…' : 'Recheck streams'}
+          </button>
           {error ? (
             <button type="button" class="live-stream-control" onClick={function () { setRetryKey(retryKey + 1); }}>
               Retry
@@ -719,7 +993,11 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       </header>
 
       {loading && streams.length === 0 ? (
-        <div class="live-streams-message" role="status">Loading the M3U channel list…</div>
+        <div class="live-streams-message" role="status">
+          {probeProgress.total > 0
+            ? 'Checking browser status for M3U streams: ' + String(probeProgress.done) + '/' + String(probeProgress.total) + '. Only confirmed streams are shown.'
+            : 'Loading the M3U channel list…'}
+        </div>
       ) : error && streams.length === 0 ? (
         <div class="live-streams-message live-streams-error" role="alert">
           <span>{error}</span>
@@ -727,7 +1005,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
         </div>
       ) : streams.length === 0 ? (
         <div class="live-streams-message" role="status">
-          <span>No channels loaded.</span>
+          <span>{probeProgress.total > 0 ? 'No playable channels remain; failed or unverified streams are hidden.' : 'No channels loaded.'}</span>
           <button type="button" class="live-stream-control" onClick={function () { setRetryKey(retryKey + 1); }}>
             Retry channel list
           </button>
@@ -749,15 +1027,13 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
             return (
               <LiveStreamTile
                 key={stream.name}
-                stream={stream.qualities && stream.qualities[quality]
-                  ? Object.assign({}, stream, { url: stream.qualities[quality] })
-                  : stream}
+                stream={stream}
                 isActive={props.isActive}
-                audible={audibleURL === (stream.qualities && stream.qualities[quality] ? stream.qualities[quality] : stream.url)}
+                audible={audibleURL === stream.url}
                 pageSize={pageSize}
-                quality={quality}
                 onToggleSound={toggleStreamSound}
                 onRefresh={function () { setRetryKey(retryKey + 1); }}
+                onUnavailable={hideUnavailableStream}
               />
             );
           })}
@@ -765,11 +1041,8 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       )}
 
       <footer class="live-streams-footer">
-        <span>
-          {pageSize > 8
-            ? 'Swipe left/right or use the group buttons to browse. Many live feeds can overload your phone or network.'
-            : 'Swipe left/right or use the group buttons to browse. Autoplay is muted; use a tile’s speaker button to hear one stream.'}
-        </span>
+        <span>Streams rotate through every available group in a loop. Autoplay is muted; use a tile’s speaker button to hear one stream.</span>
+        <span>Only browser-confirmed streams are shown; streams that fail playback, are CORS-blocked, or time out are hidden.</span>
         {sources.length === 0 ? <a href="https://github.com/LITUATUI/M3UPT" target="_blank" rel="noopener noreferrer">M3UPT playlist</a> : <span>Playlist URLs are private to your account.</span>}
       </footer>
     </main>

@@ -78,6 +78,19 @@
   background: rgba(56, 90, 138, 0.8);
 }
 
+.live-stream-group-number {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .live-stream-quality {
   display: inline-flex;
   align-items: center;

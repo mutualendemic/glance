@@ -22,9 +22,9 @@
     "calendar": true,
     "world": true,
     "news": true,
-    "photos": true,
+    "photos": false,
     "streams": true,
-    "xtream": true
+    "xtream": false
   },
   "carousel": {
     "autoRotate": true,

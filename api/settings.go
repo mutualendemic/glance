@@ -19,6 +19,7 @@ import (
 var (
 	userStockSymbolPattern = regexp.MustCompile(`^[A-Za-z0-9.^=_-]{1,24}$`)
 	userSourceIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	userXtreamCategoryID   = regexp.MustCompile(`^[0-9]{1,20}$`)
 )
 
 // settingsForRequest loads private settings for a Google-authenticated user.
@@ -208,6 +209,17 @@ func validateUserSettings(settings userdata.Settings) error {
 	for _, source := range settings.Xtream {
 		if strings.TrimSpace(source.Name) == "" || len(source.Name) > 120 || len(source.BaseURL) > 2048 || len(source.Username) > 256 || len(source.Password) > 256 {
 			return fmt.Errorf("Xtream source names are required; provider fields exceed their maximum length")
+		}
+		if len(source.CategoryIDs) > 500 {
+			return fmt.Errorf("Xtream category selection exceeds 500 categories")
+		}
+		seenCategories := map[string]bool{}
+		for _, id := range source.CategoryIDs {
+			id = strings.TrimSpace(id)
+			if !userXtreamCategoryID.MatchString(id) || seenCategories[id] {
+				return fmt.Errorf("Xtream category IDs must be unique numeric IDs")
+			}
+			seenCategories[id] = true
 		}
 	}
 	return nil
