@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"glance/auth"
+	"glance/userdata"
 )
 
 const (
-	m3uPlaylistURL = "https://raw.githubusercontent.com/LITUATUI/M3UPT/refs/heads/main/M3U/M3UPT.m3u"
-	m3uMaxBytes    = 2 << 20
-	m3uCacheTTL    = 30 * time.Minute
+	m3uPlaylistURL  = "https://raw.githubusercontent.com/LITUATUI/M3UPT/refs/heads/main/M3U/M3UPT.m3u"
+	m3uMaxBytes     = 2 << 20
+	m3uCacheTTL     = 30 * time.Minute
+	m3uCacheEntries = 64
 )
 
 var (
@@ -30,8 +32,7 @@ var (
 	m3uLogoRe         = regexp.MustCompile(`(?:^|\s)tvg-logo="([^"]*)"`)
 	m3uNameRe         = regexp.MustCompile(`(?:^|\s)tvg-name="([^"]*)"`)
 	streamsCacheMu    sync.Mutex
-	streamsCache      []LiveStream
-	streamsFetchedAt  time.Time
+	streamsCache      = map[string]streamsCacheEntry{}
 	rtpDASHChannels   = map[string]rtpDASHChannel{
 		"rtp-1":        {name: "RTP 1", path: "liverepeater/rtpClean1HD.smil", officialURL: "https://www.rtp.pt/play/direto/rtp1", protected: true},
 		"rtp-2":        {name: "RTP 2", path: "liverepeater/rtpClean2HD.smil", officialURL: "https://www.rtp.pt/play/direto/rtp2", protected: true},
@@ -63,8 +64,15 @@ type rtpDASHChannel struct {
 }
 
 type StreamsResponse struct {
-	FetchedAt string       `json:"fetchedAt"`
-	Streams   []LiveStream `json:"streams"`
+	FetchedAt    string                  `json:"fetchedAt"`
+	Sources      []userdata.SourceStatus `json:"sources,omitempty"`
+	ActiveSource string                  `json:"activeSource,omitempty"`
+	Streams      []LiveStream            `json:"streams"`
+}
+
+type streamsCacheEntry struct {
+	streams   []LiveStream
+	fetchedAt time.Time
 }
 
 // StreamsHandler returns supported HTTPS HLS and approved clear-DASH entries from the public M3U playlist.
@@ -78,50 +86,113 @@ func StreamsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
+	settings, hasUserSettings, err := settingsForRequest(r)
+	if err != nil {
+		auth.WriteJSONError(w, http.StatusServiceUnavailable, "Unable to load your dashboard settings")
+		return
+	}
+	playlistURL := m3uPlaylistURL
+	activeSource := "default-m3upt"
+	var sourceStatuses []userdata.SourceStatus
+	if hasUserSettings {
+		available := make([]userdata.M3USource, 0, len(settings.M3USources))
+		for _, source := range settings.M3USources {
+			if source.URL != "" {
+				sourceStatuses = append(sourceStatuses, userdata.SourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: true})
+			}
+			if source.Enabled && source.URL != "" {
+				available = append(available, source)
+			}
+		}
+		if len(available) == 0 {
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(StreamsResponse{Sources: sourceStatuses, Streams: []LiveStream{}})
+			return
+		}
+		activeSource = strings.TrimSpace(r.URL.Query().Get("source_id"))
+		if activeSource == "" {
+			activeSource = available[0].ID
+		}
+		selected := false
+		for _, source := range available {
+			if source.ID == activeSource {
+				playlistURL = source.URL
+				selected = true
+				break
+			}
+		}
+		if !selected {
+			auth.WriteJSONError(w, http.StatusBadRequest, "unknown or disabled M3U source")
+			return
+		}
+	}
 	if r.Method == http.MethodHead {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 
 	streamsCacheMu.Lock()
-	if len(streamsCache) > 0 && time.Since(streamsFetchedAt) < m3uCacheTTL {
-		response := StreamsResponse{FetchedAt: streamsFetchedAt.UTC().Format(time.RFC3339), Streams: append([]LiveStream(nil), streamsCache...)}
+	cached, hasCached := streamsCache[playlistURL]
+	if hasCached && time.Since(cached.fetchedAt) < m3uCacheTTL {
+		response := StreamsResponse{FetchedAt: cached.fetchedAt.UTC().Format(time.RFC3339), Sources: sourceStatuses, ActiveSource: activeSource, Streams: append([]LiveStream(nil), cached.streams...)}
 		streamsCacheMu.Unlock()
 		_ = json.NewEncoder(w).Encode(response)
 		return
 	}
 	streamsCacheMu.Unlock()
 
-	streams, err := fetchM3UStreams()
+	streams, err := fetchM3UStreams(playlistURL, hasUserSettings)
 	if err != nil {
 		streamsCacheMu.Lock()
-		if len(streamsCache) > 0 {
-			response := StreamsResponse{FetchedAt: streamsFetchedAt.UTC().Format(time.RFC3339), Streams: append([]LiveStream(nil), streamsCache...)}
+		cached, hasCached = streamsCache[playlistURL]
+		if hasCached && len(cached.streams) > 0 {
+			response := StreamsResponse{FetchedAt: cached.fetchedAt.UTC().Format(time.RFC3339), Sources: sourceStatuses, ActiveSource: activeSource, Streams: append([]LiveStream(nil), cached.streams...)}
 			streamsCacheMu.Unlock()
 			_ = json.NewEncoder(w).Encode(response)
 			return
 		}
 		streamsCacheMu.Unlock()
-		auth.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("failed to load live stream playlist: %v", err))
+		auth.WriteJSONError(w, http.StatusBadGateway, "M3U playlist is temporarily unavailable")
 		return
 	}
 
 	streamsCacheMu.Lock()
-	streamsCache = append([]LiveStream(nil), streams...)
-	streamsFetchedAt = time.Now()
-	fetchedAt := streamsFetchedAt
+	fetchedAt := time.Now()
+	for key, entry := range streamsCache {
+		if fetchedAt.Sub(entry.fetchedAt) >= m3uCacheTTL {
+			delete(streamsCache, key)
+		}
+	}
+	if len(streamsCache) >= m3uCacheEntries {
+		oldestKey := ""
+		var oldest time.Time
+		for key, entry := range streamsCache {
+			if oldestKey == "" || entry.fetchedAt.Before(oldest) {
+				oldestKey, oldest = key, entry.fetchedAt
+			}
+		}
+		delete(streamsCache, oldestKey)
+	}
+	streamsCache[playlistURL] = streamsCacheEntry{streams: append([]LiveStream(nil), streams...), fetchedAt: fetchedAt}
 	streamsCacheMu.Unlock()
 
-	_ = json.NewEncoder(w).Encode(StreamsResponse{FetchedAt: fetchedAt.UTC().Format(time.RFC3339), Streams: streams})
+	_ = json.NewEncoder(w).Encode(StreamsResponse{FetchedAt: fetchedAt.UTC().Format(time.RFC3339), Sources: sourceStatuses, ActiveSource: activeSource, Streams: streams})
 }
 
-func fetchM3UStreams() ([]LiveStream, error) {
-	req, err := http.NewRequest(http.MethodGet, m3uPlaylistURL, nil)
+func fetchM3UStreams(playlistURL string, userSource bool) ([]LiveStream, error) {
+	if !isHTTPURL(playlistURL) {
+		return nil, fmt.Errorf("invalid playlist URL")
+	}
+	client := streamsHTTPClient
+	if userSource {
+		client = publicSourceHTTPClient(15 * time.Second)
+	}
+	req, err := http.NewRequest(http.MethodGet, playlistURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "GlanceDashboard/1.0")
-	resp, err := streamsHTTPClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +212,7 @@ func fetchM3UStreams() ([]LiveStream, error) {
 	if len(streams) == 0 {
 		return nil, fmt.Errorf("playlist contains no compatible HTTPS TV streams")
 	}
-	return resolvePreferredM3UVariants(streams), nil
+	return resolvePreferredM3UVariantsWithClient(streams, client), nil
 }
 
 func parseM3UStreams(playlist string) []LiveStream {
@@ -263,6 +334,10 @@ func rtpDASHStreamForM3U(name string, streamURL *url.URL) (string, rtpDASHChanne
 }
 
 func resolvePreferredM3UVariants(streams []LiveStream) []LiveStream {
+	return resolvePreferredM3UVariantsWithClient(streams, streamsHTTPClient)
+}
+
+func resolvePreferredM3UVariantsWithClient(streams []LiveStream, client *http.Client) []LiveStream {
 	preferred := map[string]bool{
 		"TVI":               true,
 		"CNN Portugal":      true,
@@ -282,7 +357,7 @@ func resolvePreferredM3UVariants(streams []LiveStream) []LiveStream {
 			continue
 		}
 		req.Header.Set("User-Agent", "GlanceDashboard/1.0")
-		resp, err := streamsHTTPClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			continue
 		}

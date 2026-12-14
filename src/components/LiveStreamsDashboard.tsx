@@ -22,8 +22,12 @@ interface LiveStream {
   qualities?: { [quality: string]: string };
 }
 
+interface StreamSourceStatus { id: string; name: string; enabled: boolean; configured: boolean; }
+
 interface StreamsResponse {
   fetchedAt: string;
+  sources?: StreamSourceStatus[];
+  activeSource?: string;
   streams: LiveStream[];
 }
 
@@ -414,6 +418,12 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   var _streamsState = useState<LiveStream[]>([]);
   var streams = _streamsState[0];
   var setStreams = _streamsState[1];
+  var _sourceListState = useState<StreamSourceStatus[]>([]);
+  var sources = _sourceListState[0];
+  var setSources = _sourceListState[1];
+  var _sourceState = useState('');
+  var selectedSource = _sourceState[0];
+  var setSelectedSource = _sourceState[1];
   var _loadingState = useState(false);
   var loading = _loadingState[0];
   var setLoading = _loadingState[1];
@@ -451,7 +461,8 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       var cancelled = false;
       setLoading(true);
       setError(null);
-      fetch(STREAMS_API_URL, { credentials: 'same-origin' })
+      var requestUrl = STREAMS_API_URL + (selectedSource ? '?source_id=' + encodeURIComponent(selectedSource) : '');
+      fetch(requestUrl, { credentials: 'same-origin', cache: 'no-store' })
         .then(function (response) {
           if (response.status === 401) {
             if (props.onUnauthorized) props.onUnauthorized();
@@ -463,9 +474,16 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
         .then(function (payload: StreamsResponse) {
           if (cancelled) return;
           var list = payload && Array.isArray(payload.streams) ? payload.streams : [];
-          if (list.length === 0) throw new Error('No compatible TV streams were found in the playlist.');
+          var availableSources = payload && Array.isArray(payload.sources) ? payload.sources : [];
+          setSources(availableSources);
+          if (!selectedSource && payload.activeSource && availableSources.length > 0) setSelectedSource(payload.activeSource);
           setStreams(list);
           setStartIndex(0);
+          if (list.length === 0 && availableSources.length > 0 && availableSources.every(function (source) { return !source.enabled; })) {
+            setError('Enable an M3U source in Dashboard settings to load channels.');
+          } else if (list.length === 0 && availableSources.length > 0) {
+            setError('No compatible TV streams were found in this playlist.');
+          }
         })
         .catch(function (fetchError) {
           if (cancelled || (fetchError && fetchError.name === 'AbortError')) return;
@@ -478,7 +496,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
         cancelled = true;
       };
     },
-    [props.isActive, retryKey]
+    [props.isActive, retryKey, selectedSource]
   );
 
   useEffect(
@@ -613,10 +631,20 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
           <p>
             {streams.length > 0
               ? String(pageSize) + ' channels at once · group ' + String(currentGroup) + ' of ' + String(totalGroups)
-              : 'Portuguese TV channels from the M3UPT playlist'}
+              : sources.length > 0 ? 'Channels from your configured M3U playlist' : 'Portuguese TV channels from the M3UPT playlist'}
           </p>
         </div>
         <div class="live-streams-controls">
+          {sources.filter(function (source) { return source.enabled && source.configured; }).length > 1 ? (
+            <label class="live-stream-quality">
+              <span>Playlist</span>
+              <select value={selectedSource} onChange={function (event) { setStreams([]); setSelectedSource((event.currentTarget as HTMLSelectElement).value); setAudibleURL(null); }} aria-label="M3U playlist">
+                {sources.filter(function (source) { return source.enabled && source.configured; }).map(function (source) {
+                  return <option value={source.id}>{source.name}</option>;
+                })}
+              </select>
+            </label>
+          ) : null}
           <label class="live-stream-quality">
             <span>Quality</span>
             <select value={quality} onChange={handleQualityChange} aria-label="Stream quality">
@@ -680,13 +708,11 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       </header>
 
       {loading && streams.length === 0 ? (
-        <div class="live-streams-message" role="status">Loading the M3UPT channel list…</div>
+        <div class="live-streams-message" role="status">Loading the M3U channel list…</div>
       ) : error && streams.length === 0 ? (
         <div class="live-streams-message live-streams-error" role="alert">
           <span>{error}</span>
-          <a href="https://raw.githubusercontent.com/LITUATUI/M3UPT/refs/heads/main/M3U/M3UPT.m3u" target="_blank" rel="noopener noreferrer">
-            Open playlist source
-          </a>
+          <button type="button" class="live-stream-control" onClick={function () { setRetryKey(retryKey + 1); }}>Retry</button>
         </div>
       ) : streams.length === 0 ? (
         <div class="live-streams-message" role="status">
@@ -732,7 +758,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
             ? 'Swipe left/right or use the group buttons to browse. Many live feeds can overload your phone or network.'
             : 'Swipe left/right or use the group buttons to browse. Autoplay is muted; use a tile’s speaker button to hear one stream.'}
         </span>
-        <a href="https://github.com/LITUATUI/M3UPT" target="_blank" rel="noopener noreferrer">M3UPT playlist</a>
+        {sources.length === 0 ? <a href="https://github.com/LITUATUI/M3UPT" target="_blank" rel="noopener noreferrer">M3UPT playlist</a> : <span>Playlist URLs are private to your account.</span>}
       </footer>
     </main>
   );

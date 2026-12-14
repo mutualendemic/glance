@@ -30,6 +30,8 @@ interface XtreamChannel {
   streamFormat?: 'ts' | 'm3u8';
 }
 
+interface XtreamSourceStatus { id: string; name: string; enabled: boolean; configured: boolean; }
+
 interface XtreamProgram {
   title: string;
   description?: string;
@@ -46,8 +48,12 @@ interface XtreamEpgCacheEntry {
 
 type XtreamEpgCache = Record<string, XtreamEpgCacheEntry>;
 
-function readXtreamEpgCache(): XtreamEpgCache {
-  var stored = readStorageJSON<XtreamEpgCache>(XTREAM_EPG_CACHE_KEY);
+function xtreamEpgCacheKey(sourceID: string): string {
+  return XTREAM_EPG_CACHE_KEY + ':' + (sourceID || 'server');
+}
+
+function readXtreamEpgCache(sourceID: string): XtreamEpgCache {
+  var stored = readStorageJSON<XtreamEpgCache>(xtreamEpgCacheKey(sourceID));
   if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
   var saved = stored;
   var cache: XtreamEpgCache = {};
@@ -115,6 +121,12 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var _configuredState = useState<boolean | null>(null);
   var configured = _configuredState[0];
   var setConfigured = _configuredState[1];
+  var _sourceListState = useState<XtreamSourceStatus[]>([]);
+  var sources = _sourceListState[0];
+  var setSources = _sourceListState[1];
+  var _sourceState = useState('');
+  var selectedSource = _sourceState[0];
+  var setSelectedSource = _sourceState[1];
   var _categoriesState = useState<XtreamCategory[]>([]);
   var categories = _categoriesState[0];
   var setCategories = _categoriesState[1];
@@ -163,7 +175,9 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var videoRef = useRef<HTMLVideoElement>(null);
 
   function apiGet<T>(params: { [key: string]: string }): Promise<T> {
-    var query = new URLSearchParams(params);
+    var requestParams = Object.assign({}, params);
+    if (selectedSource && params.action !== 'status') requestParams.source_id = selectedSource;
+    var query = new URLSearchParams(requestParams);
     return fetch(XTREAM_API_URL + '?' + query.toString(), { credentials: 'same-origin' }).then(function (response) {
       if (response.status === 401) {
         if (props.onUnauthorized) props.onUnauthorized();
@@ -182,12 +196,18 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
       var cancelled = false;
       setConfigured(null);
       setMessage('');
-      apiGet<{ configured: boolean }>({ action: 'status' })
+      apiGet<{ configured: boolean; sources?: XtreamSourceStatus[]; activeSource?: string }>({ action: 'status', source_id: selectedSource })
         .then(function (result) {
           if (cancelled) return;
+          var availableSources = Array.isArray(result.sources) ? result.sources : [];
+          setSources(availableSources);
+          if (!selectedSource && result.activeSource) {
+            setSelectedSource(result.activeSource);
+            return;
+          }
           setConfigured(result.configured);
           if (!result.configured) {
-            setMessage('Add XTREAM_BASE_URL, XTREAM_USERNAME and XTREAM_PASSWORD to the server’s ignored .env.local file, then restart the Go API.');
+            setMessage(availableSources.length > 0 ? 'Choose an enabled Xtream source in Dashboard settings.' : 'Add your Xtream provider in Dashboard settings.');
             return;
           }
           setLoading(true);
@@ -205,7 +225,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
         });
       return function () { cancelled = true; };
     },
-    [props.isActive]
+    [props.isActive, selectedSource]
   );
 
   useEffect(
@@ -256,7 +276,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
         return;
       }
       var cancelled = false;
-      var cache = readXtreamEpgCache();
+      var cache = readXtreamEpgCache(selectedSource);
       setEpgCache(cache);
       var now = Date.now();
       var staleChannels = channels.filter(function (channel) {
@@ -285,7 +305,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
               programs: compactEpgPrograms(result),
             };
             cache = nextCache;
-            writeStorageJSON(XTREAM_EPG_CACHE_KEY, trimXtreamEpgCache(cache));
+            writeStorageJSON(xtreamEpgCacheKey(selectedSource), trimXtreamEpgCache(cache));
             if (!cancelled) setEpgCache(cache);
           })
           .catch(function () {
@@ -310,7 +330,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
       });
       return function () { cancelled = true; };
     },
-    [props.isActive, configured, categoryId, channelsCategoryId, channels, epgRefreshToken]
+    [props.isActive, configured, categoryId, channelsCategoryId, channels, epgRefreshToken, selectedSource]
   );
 
   useEffect(function () {
@@ -464,9 +484,9 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
 
   function refreshCategoryEpg() {
     if (!categoryId || channels.length === 0 || epgLoading) return;
-    var cache = readXtreamEpgCache();
+    var cache = readXtreamEpgCache(selectedSource);
     channels.forEach(function (channel) { delete cache[channel.streamId]; });
-    writeStorageJSON(XTREAM_EPG_CACHE_KEY, cache);
+    writeStorageJSON(xtreamEpgCacheKey(selectedSource), cache);
     setEpgCache(cache);
     setEpgRefreshToken(epgRefreshToken + 1);
   }
@@ -488,6 +508,19 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
         </div>
         {configured ? (
           <div class="xtream-header-controls">
+            {sources.filter(function (source) { return source.enabled && source.configured; }).length > 1 ? (
+              <label class="xtream-category-control">
+                <span>Provider</span>
+                <select value={selectedSource} onChange={function (event) {
+                  setSelectedSource((event.currentTarget as HTMLSelectElement).value);
+                  setConfigured(null); setCategories([]); setCategoryId(''); setChannels([]); setSelectedStreamId(''); setMessage('');
+                }} aria-label="Xtream provider">
+                  {sources.filter(function (source) { return source.enabled && source.configured; }).map(function (source) {
+                    return <option value={source.id}>{source.name}</option>;
+                  })}
+                </select>
+              </label>
+            ) : null}
             <label class="xtream-category-control">
               <span>Category</span>
               <select value={categoryId} onChange={handleCategoryChange}>

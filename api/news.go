@@ -19,6 +19,7 @@ import (
 
 	"glance/auth"
 	"glance/config"
+	"glance/userdata"
 )
 
 // /api/news reads the RSS/Atom feeds listed in NEWS_FEEDS and returns one
@@ -45,7 +46,7 @@ type NewsItem struct {
 
 type NewsFeed struct {
 	Name  string     `json:"name"`
-	URL   string     `json:"url"`
+	URL   string     `json:"-"` // Feed URLs may contain private tokens; never expose them.
 	Items []NewsItem `json:"items"`
 	Error string     `json:"error,omitempty"`
 }
@@ -103,6 +104,14 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("invalid config: %v", err))
 		return
 	}
+	settings, hasUserSettings, err := settingsForRequest(r)
+	if err != nil {
+		auth.WriteJSONError(w, http.StatusServiceUnavailable, "Unable to load your dashboard settings")
+		return
+	}
+	if hasUserSettings {
+		cfg = applyUserSettings(cfg, settings)
+	}
 	tzName := "America/Los_Angeles"
 	if len(cfg.Cities) > 0 && strings.TrimSpace(cfg.Cities[0].Timezone) != "" {
 		tzName = cfg.Cities[0].Timezone
@@ -110,6 +119,9 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 	forceRefresh := r.URL.Query().Get("refresh") == "1"
 
 	sources := parseNewsFeedsFromEnv()
+	if hasUserSettings {
+		sources = userNewsFeedConfigs(settings.Feeds)
+	}
 	resp := NewsResponse{
 		FetchedAt:  time.Now().UTC().Format(time.RFC3339),
 		Date:       time.Now().In(loadTimezoneSafe(tzName)).Format("2006-01-02"),
@@ -118,6 +130,10 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 		Feeds:      make([]NewsFeed, len(sources)),
 	}
 
+	feedClient := newsHTTPClient
+	if hasUserSettings {
+		feedClient = publicSourceHTTPClient(8 * time.Second)
+	}
 	var wg sync.WaitGroup
 	for i, src := range sources {
 		wg.Add(1)
@@ -125,11 +141,14 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 			defer wg.Done()
 			feed := NewsFeed{Name: src.Name, URL: src.URL, Items: []NewsItem{}}
 			v, err := cachedNews(src.URL, newsCacheTTL, forceRefresh, func() (interface{}, error) {
-				return fetchNewsFeed(src.URL)
+				return fetchNewsFeedWithClient(src.URL, feedClient)
 			})
 			if err != nil {
-				log.Printf("[news] feed %q (%s) failed: %v", src.Name, src.URL, err)
+				log.Printf("[news] feed %q failed (%T)", src.Name, err)
 				feed.Error = err.Error()
+				if hasUserSettings {
+					feed.Error = "Feed unavailable"
+				}
 			} else {
 				parsed := v.(parsedNewsFeed)
 				feed.Items = parsed.items
@@ -153,6 +172,20 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func userNewsFeedConfigs(saved []userdata.FeedSource) []NewsFeedConfig {
+	feeds := make([]NewsFeedConfig, 0, newsMaxFeeds)
+	for _, source := range saved {
+		if !source.Enabled || !isHTTPURL(strings.TrimSpace(source.URL)) {
+			continue
+		}
+		feeds = append(feeds, NewsFeedConfig{Name: strings.TrimSpace(source.Name), URL: strings.TrimSpace(source.URL)})
+		if len(feeds) == newsMaxFeeds {
+			break
+		}
+	}
+	return feeds
 }
 
 // parseNewsFeedsFromEnv reads NEWS_FEEDS: either a JSON array of
@@ -236,13 +269,17 @@ type parsedNewsFeed struct {
 }
 
 func fetchNewsFeed(feedURL string) (parsedNewsFeed, error) {
+	return fetchNewsFeedWithClient(feedURL, newsHTTPClient)
+}
+
+func fetchNewsFeedWithClient(feedURL string, client *http.Client) (parsedNewsFeed, error) {
 	req, err := http.NewRequest(http.MethodGet, feedURL, nil)
 	if err != nil {
 		return parsedNewsFeed{}, err
 	}
 	req.Header.Set("User-Agent", newsUserAgent)
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8")
-	res, err := newsHTTPClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return parsedNewsFeed{}, err
 	}

@@ -48,9 +48,11 @@ type ipRateState struct {
 }
 
 type Status struct {
-	Authenticated bool `json:"authenticated"`
-	Required      bool `json:"required"`
-	Misconfigured bool `json:"misconfigured,omitempty"`
+	Authenticated bool        `json:"authenticated"`
+	Required      bool        `json:"required"`
+	Misconfigured bool        `json:"misconfigured,omitempty"`
+	GoogleEnabled bool        `json:"googleEnabled,omitempty"`
+	User          *GoogleUser `json:"user,omitempty"`
 }
 
 func configuredPasscode() string {
@@ -95,17 +97,23 @@ func isVercelRuntime() bool {
 // IsRequired reports whether requests must be authenticated.
 // Local dev without GLANCE_PASSCODE is allowed; Vercel fails closed if unset.
 func IsRequired() bool {
-	return configuredPasscode() != "" || isVercelRuntime()
+	return GoogleOAuthPartiallyConfigured() || configuredPasscode() != "" || isVercelRuntime()
 }
 
 // IsMisconfigured reports true when running on Vercel without GLANCE_PASSCODE
 // or without a valid GLANCE_SESSION_SECRET.
 func IsMisconfigured() bool {
+	if GoogleOAuthPartiallyConfigured() {
+		return GoogleOAuthMisconfigured()
+	}
 	return isVercelRuntime() && (configuredPasscode() == "" || configuredSessionSecret() == "")
 }
 
 // MisconfiguredMessage describes what is missing on a misconfigured deployment.
 func MisconfiguredMessage() string {
+	if GoogleOAuthPartiallyConfigured() {
+		return GoogleOAuthMissingMessage()
+	}
 	return "GLANCE_PASSCODE and GLANCE_SESSION_SECRET (at least 32 characters) must be configured on Vercel"
 }
 
@@ -170,6 +178,10 @@ func VerifyPasscode(submitted string) bool {
 
 // IsAuthenticated checks whether the incoming request is allowed access.
 func IsAuthenticated(r *http.Request) bool {
+	if GoogleOAuthPartiallyConfigured() {
+		_, ok := GoogleSession(r)
+		return ok
+	}
 	passcode := configuredPasscode()
 	if passcode == "" {
 		// Fail closed on Vercel; allow open access locally.
@@ -184,23 +196,24 @@ func IsAuthenticated(r *http.Request) bool {
 
 // GetStatus returns the current authentication status for GET /api/auth.
 func GetStatus(r *http.Request) Status {
+	status := Status{GoogleEnabled: GoogleOAuthPartiallyConfigured()}
 	if IsMisconfigured() {
-		return Status{
-			Authenticated: false,
-			Required:      true,
-			Misconfigured: true,
-		}
+		status.Required = true
+		status.Misconfigured = true
+		return status
 	}
 	if !IsRequired() {
-		return Status{
-			Authenticated: true,
-			Required:      false,
+		status.Authenticated = true
+		return status
+	}
+	status.Authenticated = IsAuthenticated(r)
+	status.Required = true
+	if GoogleOAuthConfigured() {
+		if user, ok := GoogleSession(r); ok {
+			status.User = &user
 		}
 	}
-	return Status{
-		Authenticated: IsAuthenticated(r),
-		Required:      true,
-	}
+	return status
 }
 
 // WriteJSONError writes a JSON error payload with private no-store caching.
@@ -228,6 +241,15 @@ func RequireAuth(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // SetSessionCookie writes a long-lived signed HttpOnly session cookie for the device.
+// RequireGoogleUser requires a valid Google session and returns its stable subject ID.
+func RequireGoogleUser(w http.ResponseWriter, r *http.Request) (GoogleUser, bool) {
+	if user, ok := GoogleSession(r); ok {
+		return user, true
+	}
+	WriteJSONError(w, http.StatusUnauthorized, "Google sign-in required")
+	return GoogleUser{}, false
+}
+
 func SetSessionCookie(w http.ResponseWriter, r *http.Request) bool {
 	passcode := configuredPasscode()
 	secret := sessionSecret()

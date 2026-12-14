@@ -392,7 +392,7 @@ export interface NewsItem {
 
 export interface NewsFeed {
   name: string;
-  url: string;
+  url?: string;
   items: NewsItem[];
   error?: string;
 }

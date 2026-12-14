@@ -1,6 +1,6 @@
 # Glance
 
-An ambient personal wall dashboard PWA designed for an **iPad mini 2 (iOS 12.5.7, Landscape 1024×768)** — and modern iPads/desktops — with a stdlib-only **Go** API backend. Host it **locally on your LAN** or **serverless on Vercel**.
+An ambient personal wall dashboard PWA designed for an **iPad mini 2 (iOS 12.5.7, Landscape 1024×768)** — and modern iPads/desktops — with a **Go** API backend. Host it **locally on your LAN** or **serverless on Vercel**.
 
 > [!TIP]
 > Prefer a ready-built native iPad app instead of self-hosting? If you’d rather skip the Vercel setup, GitHub forks, and config files, I also built a native iPadOS version — [Solari: Always-On Display](https://apps.apple.com/us/app/solari-always-on-display/id6839708217) — that works out of the box. Zero hosting or API keys.
@@ -84,22 +84,28 @@ Vercel builds the frontend and deploys every Go handler in `api/` as a serverles
 
 **A. GitHub Auto-Deploy (easiest):**
 1. Fork or push this repository to your GitHub account.
-2. Go to [vercel.com/new](https://vercel.com/new) and import the repository.
-3. Under **Environment Variables**, add the two required auth variables:
-   - `GLANCE_PASSCODE` — your 4-digit PIN (e.g. `1234`)
-   - `GLANCE_SESSION_SECRET` — a random 32+ character string (generate with `openssl rand -hex 32`)
-   > Vercel fails closed if either variable is missing so your private feeds are never exposed accidentally.
-4. *(Optional)* Add `CALENDAR_ICS_URLS`, `PHOTOS_ALBUM_URLS`, `NEWS_FEEDS`, and `GEMINI_API_KEY` (see [Environment Variables](#environment-variables)).
-5. Click **Deploy**. Any future commits (such as edits to `config/dashboard.config.json`) auto-deploy and reload on your wall-mounted iPad automatically.
+2. Create a MongoDB Atlas database and allow connections from Vercel (Atlas `0.0.0.0/0` is convenient but broad; use your organization's preferred network policy).
+3. In Google Cloud Console, configure the OAuth consent screen and create a **Web application** OAuth client. Add this exact redirect URI under **Authorized redirect URIs**: `https://<your-vercel-domain>/api/auth?action=google_callback`.
+4. Go to [vercel.com/new](https://vercel.com/new) and import the repository. In **Project Settings → Environment Variables**, add:
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from Google Cloud.
+   - `GOOGLE_REDIRECT_URL` — the exact same callback URL registered with Google.
+   - `MONGODB_URI` — your Atlas connection string; optionally set `MONGODB_DATABASE` (defaults to `glance`).
+   - `GLANCE_SESSION_SECRET` — generate with `openssl rand -hex 32`.
+   - `CONFIG_ENCRYPTION_KEY` — generate a separate key with `openssl rand -hex 32`.
+   > Keep both secrets private and do not reuse the same value. Google auth mode fails closed when OAuth, MongoDB, or encryption configuration is missing.
+5. Optionally add `GEMINI_API_KEY`, `GEMINI_MODEL`, `CALENDAR_ICS_URLS`, and `PHOTOS_ALBUM_URLS`. RSS/M3U defaults are copied into new accounts; users manage their personal RSS/M3U/Xtream sources from Dashboard settings. Server-wide `XTREAM_*` variables are not used for Google-authenticated accounts.
+6. Click **Deploy**. Each Google account gets isolated settings and encrypted source URLs/credentials in MongoDB.
 
 **B. Vercel CLI:**
 ```bash
 npx vercel login
 npx vercel link
-# Add required env vars (repeat for any optional ones)
-npx vercel env add GLANCE_PASSCODE production
+npx vercel env add GOOGLE_CLIENT_ID production
+npx vercel env add GOOGLE_CLIENT_SECRET production
+npx vercel env add GOOGLE_REDIRECT_URL production
+npx vercel env add MONGODB_URI production
 npx vercel env add GLANCE_SESSION_SECRET production
-# Deploy
+npx vercel env add CONFIG_ENCRYPTION_KEY production
 npx vercel --prod
 ```
 
@@ -113,8 +119,14 @@ Set these in `.env.local` (for local hosting) or **Project Settings → Environm
 
 | Variable | Required | Description |
 |---|---|---|
-| `GLANCE_PASSCODE` | Vercel only | 4-digit PIN to unlock the dashboard. Optional locally (unset = open access). |
-| `GLANCE_SESSION_SECRET` | Vercel only | Random 32+ char secret (`openssl rand -hex 32`) for HMAC-SHA256 signing of the 1-year `HttpOnly` session cookie. Rotating either the PIN or secret logs out all devices. |
+| `GOOGLE_CLIENT_ID` | Multi-user hosting | Google OAuth Web client ID. Set with `GOOGLE_CLIENT_SECRET` to enable Google sign-in. |
+| `GOOGLE_CLIENT_SECRET` | Multi-user hosting | Google OAuth Web client secret. |
+| `GOOGLE_REDIRECT_URL` | Multi-user hosting | Exact callback URL registered in Google Cloud, e.g. `https://your-domain.vercel.app/api/auth?action=google_callback`. |
+| `MONGODB_URI` | Multi-user hosting | MongoDB connection URI used for per-account settings. |
+| `MONGODB_DATABASE` | Optional | MongoDB database name (default `glance`). |
+| `CONFIG_ENCRYPTION_KEY` | Multi-user hosting | Independent 32-byte key encoded as hex/base64 (`openssl rand -hex 32`) for AES-GCM encryption of user RSS/M3U URLs and Xtream credentials. Rotating it makes stored sources unreadable. |
+| `GLANCE_SESSION_SECRET` | Authenticated hosting | Independent random 32+ character key (`openssl rand -hex 32`) for signed HttpOnly sessions and OAuth-state protection. Rotating it logs out all users. |
+| `GLANCE_PASSCODE` | Optional | Legacy single-device PIN mode. Leave unset when using Google sign-in. Optional locally; unset means open local access. |
 | `CALENDAR_ICS_URLS` | Optional | Public or private `.ics` / `webcal://` calendar URL(s). Accepts a single URL, comma/newline-separated URLs, or a color-coded JSON array: `[{"name":"Personal","color":"#38bdf8","url":"https://..."}]`. Alias: `CALENDAR_ICS_URL`. |
 | `PHOTOS_ALBUM_URLS` | Optional | One or more Google Photos link-shared album URLs (comma/newline-separated or JSON array). Alias: `PHOTOS_ALBUM_URL`. |
 | `NEWS_FEEDS` | Optional | JSON array of up to 4 RSS/Atom feeds (one column each), e.g. `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"}]`. |
@@ -187,7 +199,7 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 
 ## Features
 
-- **One-Time 4-Digit PIN Gate:** Server-side verification via `GLANCE_PASSCODE` + `GLANCE_SESSION_SECRET` issuing a 1-year HMAC-SHA256 `HttpOnly` cookie, protecting all `/api/*` endpoints.
+- **Google Sign-In & Per-Account Settings:** OAuth-protected accounts with settings stored by Google subject ID in MongoDB. Cities, stocks, RSS and M3U sources are account-specific; Xtream credentials are encrypted at rest and never returned to the browser. Legacy PIN mode remains available for single-device installs.
 - **Vertical Auto-Rotating Carousel (Weather ↕ Stocks ↕ Calendar ↕ World ↕ Headlines ↕ Photos ↕ Live Streams ↕ Xtream):** Cycles via `carousel.schedule` or `carousel.intervalSeconds` (15s). Live-stream pages run for 180s by default; manual navigation pauses rotation for `carousel.manualPauseSeconds` (60s).
 - **Weather Dashboard (Slide 1):** Solar-elevation atmospheric sky canvas + vector SVG Moon phase, adaptive Day/Twilight/Night themes, 24-hour scrollable ribbon, 5-day forecast with Low→High range bars, US AQI / UV / Sunrise-Sunset, and tappable multi-city cards.
 - **Stocks Dashboard (Slide 2):** Selected symbol hero with interactive scrubbable SVG area chart across 9 timeframes (`1D`–`ALL`), `$`/`%`/Market Cap card metric switcher, 20-card 4×5 watchlist grid, and smart market-hours polling (2m open / 15m closed).
@@ -195,8 +207,8 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 - **World Dashboard (Slide 4):** Equirectangular day/night map centered on Home with tappable **Sun** (subsolar coords, declination, Home sunrise–sunset), **Moon** (phase, illumination, sublunar coords, lunar day, tide regime), **Aurora ovals** (NOAA SWPC Kp-scaled width & color depth), **ISS** live orbit & footprint, **USGS M4.5+ earthquakes**, **active tropical cyclones** (NHC + GDACS), and city-derived **FX currency cards** (or custom `world.fxPairs`).
 - **Headlines Dashboard (Slide 5):** Up to 4 RSS/Atom feeds in equal columns; tap any item for a summary, QR code to open on your phone, and optional Gemini AI TL;DR.
 - **Photos Frame (Slide 6):** Full-bleed aspect-ratio-aware smart collages from Google Photos shared albums with EXIF date/location overlay, seasonal US & Chinese holiday ornaments, and tap/swipe navigation.
-- **Live Streams (Slide 7):** Responsive HLS/DASH matrix from the public M3UPT playlist. Swipe between channel groups; autoplay is muted, with a pause control and one-stream-at-a-time audio.
-- **Xtream Live TV & EPG (Slide 8):** Browse Xtream live categories and channels, play provider streams through the authenticated server proxy, and view now/next programme listings. Selecting a category loads EPG for its channels (three requests at a time), shows the current programme beneath each channel, and caches guide data in browser storage for 30 minutes with a manual category refresh. Configure `XTREAM_BASE_URL`, `XTREAM_USERNAME`, and `XTREAM_PASSWORD` in ignored `.env.local` (or set them as deployment environment variables); credentials are never returned to the browser. `XTREAM_STREAM_FORMAT` defaults to `m3u8` (HLS) for stable browser playback; set it to `ts` to use MPEG-TS over Media Source Extensions when needed. The API uses the provider’s server-info stream port when available; set optional `XTREAM_STREAM_BASE_URL` only if the stream host differs. Cross-host redirects from the configured provider are followed automatically only to public HTTP(S) hosts; private/non-public media hosts require an exact `XTREAM_REDIRECT_HOSTS` entry. The stream endpoint accepts only channel IDs, not client-supplied URLs. Restart the Go API after changing local values.
+- **Live Streams (Slide 7):** Responsive HLS/DASH matrix from the selected per-account M3U playlist (new accounts start with the public M3UPT playlist). Swipe between channel groups; autoplay is muted, with a pause control and one-stream-at-a-time audio.
+- **Xtream Live TV & EPG (Slide 8):** Each Google account can add and select its own Xtream providers in Dashboard settings. Credentials are encrypted in MongoDB and stay server-side; playback uses an authenticated proxy. Selecting a category loads EPG for its channels (three requests at a time), shows current programmes, and caches guide data per provider in browser storage. Legacy PIN/local installs may continue to use server-wide `XTREAM_*` environment variables.
 - **Night Ambient Mode:** During `nightMode` hours (11 PM–7 AM default), shows a dimmed analog clock with ticking second hand, date, Home weather, and sunrise countdown with subtle anti-burn-in pixel drift; pauses background timers and canvas animation until tapped.
 - **24/7 iPad mini 2 (iOS 12) Stability:** Preact + Vite classic ES5 Safari 12 bundle (~127 KB gzipped + ~21 KB polyfills, no `<script type="module">` traps), offline `localStorage`/Service Worker resilience, auto-reload on new deployments, and a silent daily 3:30 AM reload.
 
@@ -217,7 +229,7 @@ Append `?demo=<mode>` to the URL to preview states immediately:
 
 - **Frontend (`src/`):** Preact + TypeScript + Safari 12-safe CSS + 2D `<canvas>` weather backdrop and vector SVG charts/maps.
 - **Shared Config (`config/`):** Embeds `config/dashboard.config.json` via `//go:embed` for Vercel while supporting live-from-disk overrides in local dev.
-- **Go API (`api/` & `auth/`):** Stdlib-only handlers for `/api/auth`, `/api/weather`, `/api/stocks`, `/api/calendar`, `/api/photos`, `/api/world`, `/api/news`, `/api/summary`, `/api/streams`, and `/api/xtream`.
+- **Go API (`api/`, `auth/`, `userdata/`):** Handlers for `/api/auth`, `/api/settings`, `/api/weather`, `/api/stocks`, `/api/calendar`, `/api/photos`, `/api/world`, `/api/news`, `/api/summary`, `/api/streams`, and `/api/xtream`. MongoDB stores account-specific settings; private source URLs and provider credentials are encrypted with AES-GCM.
 - **Local Dev Server (`cmd/devserver/main.go`):** Mounts all `/api/*` handlers on `127.0.0.1:8080`, loads `.env.local`/`.env`, and reads `config/dashboard.config.json` live from disk.
 
 ## Tests, Build & Screenshots

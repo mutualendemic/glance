@@ -92,12 +92,35 @@ func SummaryHandler(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSONError(w, http.StatusBadRequest, "invalid url")
 		return
 	}
-	if !isConfiguredNewsItem(articleURL) {
-		auth.WriteJSONError(w, http.StatusForbidden, "url is not an item in the configured news feeds")
+	settings, hasUserSettings, err := settingsForRequest(r)
+	if err != nil {
+		auth.WriteJSONError(w, http.StatusServiceUnavailable, "Unable to load your dashboard settings")
+		return
+	}
+	sources := parseNewsFeedsFromEnv()
+	if hasUserSettings {
+		sources = userNewsFeedConfigs(settings.Feeds)
+	}
+	feedClient := newsHTTPClient
+	if hasUserSettings {
+		feedClient = publicSourceHTTPClient(8 * time.Second)
+	}
+	if !isConfiguredNewsItem(articleURL, sources, feedClient) {
+		auth.WriteJSONError(w, http.StatusForbidden, "url is not an item in your configured news feeds")
 		return
 	}
 
-	resp := summarizeCached(apiKey, articleURL)
+	articleClient := articleHTTPClient
+	cacheKey := articleURL
+	personalized := false
+	if hasUserSettings {
+		articleClient = publicSourceHTTPClient(8 * time.Second)
+		if user, ok := auth.GoogleSession(r); ok {
+			cacheKey = user.ID + "\x00" + articleURL
+		}
+		personalized = true
+	}
+	resp := summarizeCachedWithClient(apiKey, articleURL, cacheKey, articleClient, personalized)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.WriteHeader(http.StatusOK)
@@ -107,8 +130,7 @@ func SummaryHandler(w http.ResponseWriter, r *http.Request) {
 // isConfiguredNewsItem reports whether articleURL is a link in one of the
 // NEWS_FEEDS feeds, refreshing the (cached) feeds once if it isn't found, e.g.
 // on a fresh serverless instance.
-func isConfiguredNewsItem(articleURL string) bool {
-	sources := parseNewsFeedsFromEnv()
+func isConfiguredNewsItem(articleURL string, sources []NewsFeedConfig, client *http.Client) bool {
 	lookup := func() bool {
 		newsCacheMu.Lock()
 		defer newsCacheMu.Unlock()
@@ -133,7 +155,7 @@ func isConfiguredNewsItem(articleURL string) bool {
 		wg.Add(1)
 		go func(u string) {
 			defer wg.Done()
-			_, _ = cachedNews(u, newsCacheTTL, false, func() (interface{}, error) { return fetchNewsFeed(u) })
+			_, _ = cachedNews(u, newsCacheTTL, false, func() (interface{}, error) { return fetchNewsFeedWithClient(u, client) })
 		}(src.URL)
 	}
 	wg.Wait()
@@ -146,8 +168,12 @@ func geminiAPIKey() string {
 }
 
 func summarizeCached(apiKey, articleURL string) SummaryResponse {
+	return summarizeCachedWithClient(apiKey, articleURL, articleURL, articleHTTPClient, false)
+}
+
+func summarizeCachedWithClient(apiKey, articleURL, cacheKey string, client *http.Client, personalized bool) SummaryResponse {
 	summaryCacheMu.Lock()
-	entry, ok := summaryCache[articleURL]
+	entry, ok := summaryCache[cacheKey]
 	summaryCacheMu.Unlock()
 	if ok {
 		ttl := summaryCacheTTL
@@ -158,7 +184,7 @@ func summarizeCached(apiKey, articleURL string) SummaryResponse {
 			return entry.resp
 		}
 	}
-	resp := summarizeArticle(apiKey, articleURL)
+	resp := summarizeArticleWithClient(apiKey, articleURL, client, personalized)
 	now := time.Now()
 	summaryCacheMu.Lock()
 	if len(summaryCache) >= maxSummaryCacheSize {
@@ -175,7 +201,7 @@ func summarizeCached(apiKey, articleURL string) SummaryResponse {
 			summaryCache = map[string]summaryCacheEntry{}
 		}
 	}
-	summaryCache[articleURL] = summaryCacheEntry{at: now, resp: resp}
+	summaryCache[cacheKey] = summaryCacheEntry{at: now, resp: resp}
 	summaryCacheMu.Unlock()
 	return resp
 }
@@ -194,8 +220,12 @@ func failSummary(reason, detailFormat string, args ...interface{}) error {
 }
 
 func summarizeArticle(apiKey, articleURL string) SummaryResponse {
+	return summarizeArticleWithClient(apiKey, articleURL, articleHTTPClient, false)
+}
+
+func summarizeArticleWithClient(apiKey, articleURL string, client *http.Client, personalized bool) SummaryResponse {
 	resp := SummaryResponse{URL: articleURL}
-	title, text, err := fetchArticleText(articleURL)
+	title, text, err := fetchArticleTextWithClient(articleURL, client)
 	if err == nil {
 		var tldr string
 		if tldr, err = geminiTLDR(apiKey, title, text); err != nil {
@@ -207,23 +237,37 @@ func summarizeArticle(apiKey, articleURL string) SummaryResponse {
 	}
 	// Short reason for the UI; full detail in the server log (Vercel logs)
 	resp.Error = err.Error()
-	if se, ok := err.(*summaryError); ok {
-		log.Printf("summary failed for %s: %s (%s)", articleURL, se.reason, se.detail)
+	if personalized {
+		log.Printf("summary failed for a personalized article (%T)", err)
+	} else if se, ok := err.(*summaryError); ok {
+		log.Printf("summary failed for %s: %s (%s)", summaryHost(articleURL), se.reason, se.detail)
 	} else {
-		log.Printf("summary failed for %s: %v", articleURL, err)
+		log.Printf("summary failed for %s (%T)", summaryHost(articleURL), err)
 	}
 	return resp
 }
 
 // fetchArticleText returns the page title and its main paragraph text.
+func summaryHost(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "unknown host"
+	}
+	return parsed.Hostname()
+}
+
 func fetchArticleText(articleURL string) (string, string, error) {
+	return fetchArticleTextWithClient(articleURL, articleHTTPClient)
+}
+
+func fetchArticleTextWithClient(articleURL string, client *http.Client) (string, string, error) {
 	req, err := http.NewRequest(http.MethodGet, articleURL, nil)
 	if err != nil {
 		return "", "", err
 	}
 	req.Header.Set("User-Agent", newsUserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
-	res, err := articleHTTPClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return "", "", failSummary("couldn't load the article", "%v", err)
 	}

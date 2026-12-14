@@ -168,6 +168,16 @@ func WeatherHandler(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("invalid dashboard config: %v", err))
 		return
 	}
+	settings, hasUserSettings, err := settingsForRequest(r)
+	if err != nil {
+		auth.WriteJSONError(w, http.StatusServiceUnavailable, "Unable to load your dashboard settings")
+		return
+	}
+	if hasUserSettings {
+		cfg = applyUserSettings(cfg, settings)
+		personalized, _ := json.Marshal(cfg)
+		version = config.ComputeVersion(personalized)
+	}
 
 	forceRefresh := r.URL.Query().Get("refresh") == "1"
 	var (

@@ -207,6 +207,16 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("invalid config: %v", err))
 		return
 	}
+	settings, hasUserSettings, err := settingsForRequest(r)
+	if err != nil {
+		auth.WriteJSONError(w, http.StatusServiceUnavailable, "Unable to load your dashboard settings")
+		return
+	}
+	if hasUserSettings {
+		cfg = applyUserSettings(cfg, settings)
+		personalized, _ := json.Marshal(cfg)
+		version = config.ComputeVersion(personalized)
+	}
 
 	if len(cfg.Stocks.Symbols) == 0 {
 		auth.WriteJSONError(w, http.StatusInternalServerError, "no stock symbols configured")

@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"glance/auth"
+	"glance/userdata"
 )
 
 const (
@@ -57,6 +58,8 @@ type xtreamConfig struct {
 	password      string
 	streamFormat  string
 	redirectHosts []string
+	sourceID      string
+	userSource    bool
 }
 
 type XtreamCategory struct {
@@ -107,11 +110,37 @@ func XtreamHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	settings, hasUserSettings, settingsErr := settingsForRequest(r)
+	if settingsErr != nil {
+		auth.WriteJSONError(w, http.StatusServiceUnavailable, "Unable to load your dashboard settings")
+		return
+	}
 	cfg, configured := loadXtreamConfig()
+	var userSources []userdata.XtreamSourceStatus
+	if hasUserSettings {
+		cfg, configured = xtreamConfig{}, false
+		userSources = make([]userdata.XtreamSourceStatus, 0, len(settings.Xtream))
+		selectedID := strings.TrimSpace(r.URL.Query().Get("source_id"))
+		for _, source := range settings.Xtream {
+			isConfigured := source.BaseURL != "" && source.Username != "" && source.Password != ""
+			userSources = append(userSources, userdata.XtreamSourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: isConfigured})
+			if !configured && source.Enabled && isConfigured && (selectedID == "" || selectedID == source.ID) {
+				cfg, configured = loadXtreamSourceConfig(source)
+			}
+		}
+		if selectedID != "" && (!configured || cfg.sourceID != selectedID) {
+			if strings.EqualFold(r.URL.Query().Get("action"), "status") {
+				configured = false
+			} else {
+				auth.WriteJSONError(w, http.StatusBadRequest, "unknown, disabled, or invalid Xtream source")
+				return
+			}
+		}
+	}
 	action := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("action")))
 	if action == "status" {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{"configured": configured, "streamFormat": cfg.streamFormat})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"configured": configured, "streamFormat": cfg.streamFormat, "sources": userSources, "activeSource": cfg.sourceID})
 		return
 	}
 	if !configured {
@@ -176,6 +205,14 @@ func loadXtreamConfig() (xtreamConfig, bool) {
 	return xtreamConfig{base: base, streamBase: streamBase, username: username, password: password, streamFormat: streamFormat, redirectHosts: redirectHosts}, true
 }
 
+func loadXtreamSourceConfig(source userdata.XtreamSource) (xtreamConfig, bool) {
+	base, ok := parseXtreamBaseURL(strings.TrimSpace(source.BaseURL))
+	if !ok || !xtreamRedirectHostIsPublic(base.Hostname()) || strings.TrimSpace(source.Username) == "" || strings.TrimSpace(source.Password) == "" {
+		return xtreamConfig{}, false
+	}
+	return xtreamConfig{base: base, username: source.Username, password: source.Password, streamFormat: "m3u8", sourceID: source.ID, userSource: true}, true
+}
+
 func parseXtreamBaseURL(raw string) (*url.URL, bool) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
@@ -205,7 +242,11 @@ func xtreamRequestJSON(cfg xtreamConfig, query url.Values) ([]byte, error) {
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "GlanceDashboard/1.0")
-	resp, err := xtreamClientForHost(xtreamAPIClient, cfg.base.Host).Do(req)
+	apiClient := xtreamAPIClient
+	if cfg.userSource {
+		apiClient = publicSourceHTTPClient(15 * time.Second)
+	}
+	resp, err := xtreamClientForHost(apiClient, cfg.base.Host).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Xtream provider unavailable")
 	}
@@ -273,6 +314,10 @@ func xtreamServeChannels(w http.ResponseWriter, r *http.Request, cfg xtreamConfi
 		if name == "" {
 			name = "Channel " + id
 		}
+		streamURL := "/api/xtream?action=stream&stream_id=" + url.QueryEscape(id)
+		if cfg.sourceID != "" {
+			streamURL += "&source_id=" + url.QueryEscape(cfg.sourceID)
+		}
 		channels = append(channels, XtreamChannel{
 			StreamID:     id,
 			Name:         name,
@@ -280,7 +325,7 @@ func xtreamServeChannels(w http.ResponseWriter, r *http.Request, cfg xtreamConfi
 			EPGChannel:   xtreamField(row, "epg_channel_id", "epgChannelId"),
 			CategoryID:   xtreamField(row, "category_id", "categoryId"),
 			Number:       xtreamField(row, "num", "number"),
-			StreamURL:    "/api/xtream?action=stream&stream_id=" + url.QueryEscape(id),
+			StreamURL:    streamURL,
 			StreamFormat: cfg.streamFormat,
 		})
 	}
@@ -522,7 +567,11 @@ func xtreamProxyMedia(w http.ResponseWriter, r *http.Request, cfg xtreamConfig, 
 	if rangeHeader := r.Header.Get("Range"); rangeHeader != "" {
 		request.Header.Set("Range", rangeHeader)
 	}
-	response, err := xtreamMediaClientForHosts(xtreamMediaClient, xtreamMediaAllowedHosts(cfg, allowedHost)).Do(request)
+	mediaClient := xtreamMediaClient
+	if cfg.userSource {
+		mediaClient = publicSourceHTTPClient(30 * time.Second)
+	}
+	response, err := xtreamMediaClientForHosts(mediaClient, xtreamMediaAllowedHosts(cfg, allowedHost)).Do(request)
 	if err != nil {
 		auth.WriteJSONError(w, http.StatusBadGateway, "Xtream media source is temporarily unavailable")
 		return
@@ -629,6 +678,9 @@ func xtreamAssetProxyURL(cfg xtreamConfig, playlistURL *url.URL, reference strin
 		return "", err
 	}
 	query := url.Values{"action": {"asset"}, "token": {token}}
+	if cfg.sourceID != "" {
+		query.Set("source_id", cfg.sourceID)
+	}
 	return "/api/xtream?" + query.Encode(), nil
 }
 

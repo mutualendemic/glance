@@ -1,0 +1,530 @@
+package userdata
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"glance/config"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+)
+
+const defaultM3UURL = "https://raw.githubusercontent.com/LITUATUI/M3UPT/refs/heads/main/M3U/M3UPT.m3u"
+
+type Identity struct {
+	ID      string `json:"id" bson:"id"`
+	Email   string `json:"email" bson:"email"`
+	Name    string `json:"name" bson:"name"`
+	Picture string `json:"picture,omitempty" bson:"picture,omitempty"`
+}
+
+type FeedSource struct {
+	ID      string `json:"id" bson:"id"`
+	Name    string `json:"name" bson:"name"`
+	URL     string `json:"url,omitempty" bson:"-"`
+	Enabled bool   `json:"enabled" bson:"enabled"`
+}
+
+type M3USource struct {
+	ID      string `json:"id" bson:"id"`
+	Name    string `json:"name" bson:"name"`
+	URL     string `json:"url,omitempty" bson:"-"`
+	Enabled bool   `json:"enabled" bson:"enabled"`
+}
+
+type XtreamSource struct {
+	ID       string `json:"id" bson:"id"`
+	Name     string `json:"name" bson:"name"`
+	BaseURL  string `json:"baseUrl,omitempty" bson:"-"`
+	Username string `json:"username,omitempty" bson:"-"`
+	Password string `json:"password,omitempty" bson:"-"`
+	Enabled  bool   `json:"enabled" bson:"enabled"`
+}
+
+type Settings struct {
+	Units      string              `json:"units" bson:"units"`
+	TimeFormat string              `json:"timeFormat" bson:"timeFormat"`
+	Cities     []config.CityConfig `json:"cities" bson:"cities"`
+	Stocks     config.StocksConfig `json:"stocks" bson:"stocks"`
+	Feeds      []FeedSource        `json:"feeds" bson:"-"`
+	M3USources []M3USource         `json:"m3uSources" bson:"-"`
+	Xtream     []XtreamSource      `json:"xtreamSources" bson:"-"`
+}
+
+type SourceStatus struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Enabled    bool   `json:"enabled"`
+	Configured bool   `json:"configured"`
+}
+
+type XtreamSourceStatus struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Enabled    bool   `json:"enabled"`
+	Configured bool   `json:"configured"`
+}
+
+type SettingsView struct {
+	Units      string               `json:"units"`
+	TimeFormat string               `json:"timeFormat"`
+	Cities     []config.CityConfig  `json:"cities"`
+	Stocks     config.StocksConfig  `json:"stocks"`
+	Feeds      []SourceStatus       `json:"feeds"`
+	M3USources []SourceStatus       `json:"m3uSources"`
+	Xtream     []XtreamSourceStatus `json:"xtreamSources"`
+}
+
+type storedSource struct {
+	ID        string `bson:"id"`
+	Name      string `bson:"name"`
+	Enabled   bool   `bson:"enabled"`
+	Encrypted string `bson:"encrypted"`
+}
+
+type storedSettings struct {
+	Units      string              `bson:"units"`
+	TimeFormat string              `bson:"timeFormat"`
+	Cities     []config.CityConfig `bson:"cities"`
+	Stocks     config.StocksConfig `bson:"stocks"`
+	Feeds      []storedSource      `bson:"feeds"`
+	M3USources []storedSource      `bson:"m3uSources"`
+	Xtream     []storedSource      `bson:"xtreamSources"`
+}
+
+type storedUser struct {
+	ID        string         `bson:"_id"`
+	Identity  Identity       `bson:"identity"`
+	Settings  storedSettings `bson:"settings"`
+	CreatedAt time.Time      `bson:"createdAt"`
+	UpdatedAt time.Time      `bson:"updatedAt"`
+}
+
+var (
+	clientMu sync.Mutex
+	client   *mongo.Client
+)
+
+func mongoDatabase(ctx context.Context) (*mongo.Database, error) {
+	uri := strings.TrimSpace(os.Getenv("MONGODB_URI"))
+	if uri == "" {
+		return nil, errors.New("MONGODB_URI is not configured")
+	}
+	clientMu.Lock()
+	defer clientMu.Unlock()
+	if client == nil {
+		connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		created, err := mongo.Connect(connectCtx, options.Client().ApplyURI(uri).SetServerSelectionTimeout(8*time.Second))
+		if err != nil {
+			return nil, fmt.Errorf("connect to user database: %w", err)
+		}
+		if err := created.Ping(connectCtx, nil); err != nil {
+			_ = created.Disconnect(context.Background())
+			return nil, fmt.Errorf("ping user database: %w", err)
+		}
+		client = created
+	}
+	database := strings.TrimSpace(os.Getenv("MONGODB_DATABASE"))
+	if database == "" {
+		database = "glance"
+	}
+	return client.Database(database), nil
+}
+
+func StorageConfigError() error {
+	if strings.TrimSpace(os.Getenv("MONGODB_URI")) == "" {
+		return errors.New("MONGODB_URI must be configured")
+	}
+	if _, err := encryptionKey(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func usersCollection(ctx context.Context) (*mongo.Collection, error) {
+	database, err := mongoDatabase(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return database.Collection("users"), nil
+}
+
+// DefaultSettings copies the current embedded dashboard defaults for a new account.
+// Xtream sources deliberately start empty because they contain private credentials.
+func DefaultSettings() Settings {
+	cfg, _, _, err := config.LoadNormalizedConfig()
+	if err != nil {
+		cfg = config.DashboardConfig{Units: "C", TimeFormat: "24h"}
+	}
+	feeds := defaultFeeds()
+	if envFeeds := parseEnvFeeds(os.Getenv("NEWS_FEEDS")); len(envFeeds) > 0 {
+		feeds = envFeeds
+	}
+	return Settings{
+		Units:      cfg.Units,
+		TimeFormat: cfg.TimeFormat,
+		Cities:     append([]config.CityConfig(nil), cfg.Cities...),
+		Stocks:     cfg.Stocks,
+		Feeds:      feeds,
+		M3USources: []M3USource{{ID: "default-m3upt", Name: "M3UPT", URL: defaultM3UURL, Enabled: true}},
+		Xtream:     []XtreamSource{},
+	}
+}
+
+func defaultFeeds() []FeedSource {
+	return []FeedSource{
+		{ID: "default-hacker-news", Name: "Hacker News", URL: "https://news.ycombinator.com/rss", Enabled: true},
+		{ID: "default-google-portugal", Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+		{ID: "default-google-world", Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+	}
+}
+
+func parseEnvFeeds(raw string) []FeedSource {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var input []struct {
+		Name string `json:"name"`
+		URL  string `json:"url"`
+	}
+	if json.Unmarshal([]byte(raw), &input) == nil {
+		feeds := make([]FeedSource, 0, len(input))
+		for i, item := range input {
+			if validHTTPURL(item.URL) {
+				id := fmt.Sprintf("default-feed-%d", i+1)
+				name := strings.TrimSpace(item.Name)
+				if name == "" {
+					name = fmt.Sprintf("Feed %d", i+1)
+				}
+				feeds = append(feeds, FeedSource{ID: id, Name: name, URL: strings.TrimSpace(item.URL), Enabled: true})
+			}
+		}
+		return feeds
+	}
+	feeds := make([]FeedSource, 0)
+	for i, line := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
+		u := strings.TrimSpace(line)
+		if validHTTPURL(u) {
+			feeds = append(feeds, FeedSource{ID: fmt.Sprintf("default-feed-%d", i+1), Name: fmt.Sprintf("Feed %d", i+1), URL: u, Enabled: true})
+		}
+	}
+	return feeds
+}
+
+func validHTTPURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Hostname() != "" && parsed.User == nil
+}
+
+func EnsureUser(ctx context.Context, identity Identity) error {
+	if strings.TrimSpace(identity.ID) == "" || strings.TrimSpace(identity.Email) == "" {
+		return errors.New("Google identity is missing an ID or email")
+	}
+	collection, err := usersCollection(ctx)
+	if err != nil {
+		return err
+	}
+	identity.ID = strings.TrimSpace(identity.ID)
+	identity.Email = strings.ToLower(strings.TrimSpace(identity.Email))
+	identity.Name = strings.TrimSpace(identity.Name)
+	identity.Picture = strings.TrimSpace(identity.Picture)
+	now := time.Now().UTC()
+	defaults, err := encodeSettingsWithExisting(DefaultSettings(), storedSettings{})
+	if err != nil {
+		return err
+	}
+	_, err = collection.UpdateOne(ctx, bson.M{"_id": identity.ID}, bson.M{
+		"$set":         bson.M{"identity": identity, "updatedAt": now},
+		"$setOnInsert": bson.M{"settings": defaults, "createdAt": now},
+	}, options.Update().SetUpsert(true))
+	return err
+}
+
+func GetSettings(ctx context.Context, userID string) (Settings, error) {
+	collection, err := usersCollection(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+	var document storedUser
+	if err := collection.FindOne(ctx, bson.M{"_id": userID}).Decode(&document); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return DefaultSettings(), nil
+		}
+		return Settings{}, err
+	}
+	return decodeSettings(document.Settings)
+}
+
+func SaveSettings(ctx context.Context, userID string, settings Settings) error {
+	collection, err := usersCollection(ctx)
+	if err != nil {
+		return err
+	}
+	var existing storedUser
+	if err := collection.FindOne(ctx, bson.M{"_id": userID}).Decode(&existing); err != nil {
+		return err
+	}
+	stored, err := encodeSettingsWithExisting(settings, existing.Settings)
+	if err != nil {
+		return err
+	}
+	_, err = collection.UpdateOne(ctx, bson.M{"_id": userID}, bson.M{"$set": bson.M{"settings": stored, "updatedAt": time.Now().UTC()}})
+	return err
+}
+
+func View(settings Settings) SettingsView {
+	view := SettingsView{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks}
+	for _, source := range settings.Feeds {
+		view.Feeds = append(view.Feeds, SourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.URL != ""})
+	}
+	for _, source := range settings.M3USources {
+		view.M3USources = append(view.M3USources, SourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.URL != ""})
+	}
+	for _, source := range settings.Xtream {
+		view.Xtream = append(view.Xtream, XtreamSourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.BaseURL != "" && source.Username != "" && source.Password != ""})
+	}
+	if view.Feeds == nil {
+		view.Feeds = []SourceStatus{}
+	}
+	if view.M3USources == nil {
+		view.M3USources = []SourceStatus{}
+	}
+	if view.Xtream == nil {
+		view.Xtream = []XtreamSourceStatus{}
+	}
+	return view
+}
+
+func encodeSettings(settings Settings) storedSettings {
+	return storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks}
+}
+
+func encodeSettingsWithExisting(settings Settings, existing storedSettings) (storedSettings, error) {
+	key, err := encryptionKey()
+	if err != nil && (len(settings.Feeds)+len(settings.M3USources)+len(settings.Xtream) > 0) {
+		return storedSettings{}, err
+	}
+	stored := storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks}
+	var errFeeds, errM3U, errXtream error
+	stored.Feeds, errFeeds = encodeFeedSources(settings.Feeds, existing.Feeds, key)
+	stored.M3USources, errM3U = encodeM3USources(settings.M3USources, existing.M3USources, key)
+	stored.Xtream, errXtream = encodeXtreamSources(settings.Xtream, existing.Xtream, key)
+	if errFeeds != nil {
+		return storedSettings{}, errFeeds
+	}
+	if errM3U != nil {
+		return storedSettings{}, errM3U
+	}
+	if errXtream != nil {
+		return storedSettings{}, errXtream
+	}
+	return stored, nil
+}
+
+func encodeFeedSources(sources []FeedSource, existing []storedSource, key []byte) ([]storedSource, error) {
+	return encodeSources(existing, key, len(sources), func(i int) (string, string, bool, string, error) {
+		source := sources[i]
+		return source.ID, source.Name, source.Enabled, source.URL, nil
+	})
+}
+
+func encodeM3USources(sources []M3USource, existing []storedSource, key []byte) ([]storedSource, error) {
+	return encodeSources(existing, key, len(sources), func(i int) (string, string, bool, string, error) {
+		source := sources[i]
+		if source.URL != "" && !validHTTPURL(source.URL) {
+			return "", "", false, "", fmt.Errorf("invalid M3U URL for %q", source.Name)
+		}
+		return source.ID, source.Name, source.Enabled, source.URL, nil
+	})
+}
+
+func encodeXtreamSources(sources []XtreamSource, existing []storedSource, key []byte) ([]storedSource, error) {
+	old := make(map[string]storedSource, len(existing))
+	for _, source := range existing {
+		old[source.ID] = source
+	}
+	result := make([]storedSource, 0, len(sources))
+	seen := map[string]bool{}
+	for _, source := range sources {
+		id := strings.TrimSpace(source.ID)
+		if id == "" || seen[id] {
+			return nil, errors.New("Xtream source IDs must be unique and non-empty")
+		}
+		seen[id] = true
+		if prior, ok := old[id]; ok && (source.BaseURL == "" || source.Username == "" || source.Password == "") {
+			secret, err := decryptSecret(key, prior.Encrypted)
+			if err != nil {
+				return nil, err
+			}
+			var parts []string
+			if err := json.Unmarshal(secret, &parts); err != nil || len(parts) != 3 {
+				return nil, errors.New("invalid encrypted Xtream source")
+			}
+			if source.BaseURL == "" {
+				source.BaseURL = parts[0]
+			}
+			if source.Username == "" {
+				source.Username = parts[1]
+			}
+			if source.Password == "" {
+				source.Password = parts[2]
+			}
+		}
+		if !validHTTPURL(source.BaseURL) || strings.TrimSpace(source.Username) == "" || strings.TrimSpace(source.Password) == "" {
+			return nil, fmt.Errorf("Xtream source %q requires a valid HTTP(S) URL, username, and password", source.Name)
+		}
+		secret, err := json.Marshal([]string{source.BaseURL, source.Username, source.Password})
+		if err != nil {
+			return nil, err
+		}
+		sealed, err := encryptSecret(key, secret)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, storedSource{ID: id, Name: strings.TrimSpace(source.Name), Enabled: source.Enabled, Encrypted: sealed})
+	}
+	return result, nil
+}
+
+func encodeSources(existing []storedSource, key []byte, count int, get func(int) (string, string, bool, string, error)) ([]storedSource, error) {
+	old := make(map[string]storedSource, len(existing))
+	for _, source := range existing {
+		old[source.ID] = source
+	}
+	result := make([]storedSource, 0, count)
+	seen := map[string]bool{}
+	for i := 0; i < count; i++ {
+		id, name, enabled, secret, err := get(i)
+		if err != nil {
+			return nil, err
+		}
+		if secret != "" && !validHTTPURL(secret) {
+			return nil, fmt.Errorf("invalid source URL for %q", name)
+		}
+		id, name = strings.TrimSpace(id), strings.TrimSpace(name)
+		if id == "" || seen[id] {
+			return nil, errors.New("source IDs must be unique and non-empty")
+		}
+		seen[id] = true
+		sealed := ""
+		if secret != "" {
+			sealed, err = encryptSecret(key, []byte(secret))
+			if err != nil {
+				return nil, err
+			}
+		} else if prior, ok := old[id]; ok {
+			sealed = prior.Encrypted
+		} else {
+			return nil, fmt.Errorf("source %q needs a URL", name)
+		}
+		result = append(result, storedSource{ID: id, Name: name, Enabled: enabled, Encrypted: sealed})
+	}
+	return result, nil
+}
+
+func decodeSettings(stored storedSettings) (Settings, error) {
+	settings := Settings{Units: stored.Units, TimeFormat: stored.TimeFormat, Cities: stored.Cities, Stocks: stored.Stocks}
+	if len(stored.Feeds)+len(stored.M3USources)+len(stored.Xtream) == 0 {
+		return settings, nil
+	}
+	key, err := encryptionKey()
+	if err != nil {
+		return Settings{}, err
+	}
+	for _, source := range stored.Feeds {
+		secret, err := decryptSecret(key, source.Encrypted)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings.Feeds = append(settings.Feeds, FeedSource{ID: source.ID, Name: source.Name, URL: string(secret), Enabled: source.Enabled})
+	}
+	for _, source := range stored.M3USources {
+		secret, err := decryptSecret(key, source.Encrypted)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings.M3USources = append(settings.M3USources, M3USource{ID: source.ID, Name: source.Name, URL: string(secret), Enabled: source.Enabled})
+	}
+	for _, source := range stored.Xtream {
+		secret, err := decryptSecret(key, source.Encrypted)
+		if err != nil {
+			return Settings{}, err
+		}
+		var parts []string
+		if err := json.Unmarshal(secret, &parts); err != nil || len(parts) != 3 {
+			return Settings{}, errors.New("invalid encrypted Xtream source")
+		}
+		settings.Xtream = append(settings.Xtream, XtreamSource{ID: source.ID, Name: source.Name, BaseURL: parts[0], Username: parts[1], Password: parts[2], Enabled: source.Enabled})
+	}
+	return settings, nil
+}
+
+func encryptionKey() ([]byte, error) {
+	raw := strings.TrimSpace(os.Getenv("CONFIG_ENCRYPTION_KEY"))
+	if raw == "" {
+		return nil, errors.New("CONFIG_ENCRYPTION_KEY must be configured before saving source URLs or credentials")
+	}
+	if decoded, err := hex.DecodeString(raw); err == nil && len(decoded) == 32 {
+		return decoded, nil
+	}
+	if decoded, err := base64.RawStdEncoding.DecodeString(raw); err == nil && len(decoded) == 32 {
+		return decoded, nil
+	}
+	if decoded, err := base64.StdEncoding.DecodeString(raw); err == nil && len(decoded) == 32 {
+		return decoded, nil
+	}
+	return nil, errors.New("CONFIG_ENCRYPTION_KEY must be a 32-byte key encoded as hex or base64")
+}
+
+func encryptSecret(key, plaintext []byte) (string, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", err
+	}
+	sealed := gcm.Seal(nonce, nonce, plaintext, []byte("glance-user-config-v1"))
+	return base64.RawStdEncoding.EncodeToString(sealed), nil
+}
+
+func decryptSecret(key []byte, encoded string) ([]byte, error) {
+	sealed, err := base64.RawStdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	if len(sealed) < gcm.NonceSize() {
+		return nil, errors.New("encrypted source is truncated")
+	}
+	nonce, ciphertext := sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():]
+	return gcm.Open(nil, nonce, ciphertext, []byte("glance-user-config-v1"))
+}

@@ -1,6 +1,5 @@
 /* Minimal Safari 12-safe Service Worker (ES5) */
 var CACHE_NAME = 'glance-shell-v5';
-var API_CACHE = 'glance-api-v5';
 
 function isLocalDevHost() {
   var host = self.location && self.location.hostname ? self.location.hostname : '';
@@ -34,7 +33,7 @@ self.addEventListener('activate', function (event) {
     caches.keys().then(function (keys) {
       return Promise.all(
         keys.map(function (key) {
-          if (isLocalDevHost() || (key !== CACHE_NAME && key !== API_CACHE)) {
+          if (isLocalDevHost() || key !== CACHE_NAME) {
             return caches.delete(key);
           }
           return Promise.resolve();
@@ -59,35 +58,10 @@ self.addEventListener('fetch', function (event) {
   var url = req.url || '';
   var apiPrefix = self.location.origin + '/api/';
 
-  /* Never cache authentication, private data, or signed live-stream playlist URLs. */
-  if (
-    url.indexOf(apiPrefix + 'auth') === 0 ||
-    url.indexOf(apiPrefix + 'streams') === 0 ||
-    url.indexOf(apiPrefix + 'xtream') === 0 ||
-    url.indexOf(apiPrefix + 'calendar') === 0 ||
-    url.indexOf(apiPrefix + 'photos') === 0 ||
-    url.indexOf(apiPrefix + 'summary') === 0
-  ) {
-    return;
-  }
-
-  /* Network-first for the other same-origin APIs (weather, stocks, world, news) with cached fallback during Wi-Fi blips */
+  /* API responses can contain account-specific settings or source data. Keep
+     them out of the shared Service Worker cache; dashboards keep local fallback
+     snapshots in account-aware browser storage instead. */
   if (url.indexOf(apiPrefix) === 0) {
-    event.respondWith(
-      fetch(req).then(function (resp) {
-        if (resp && resp.status === 200) {
-          var clone = resp.clone();
-          event.waitUntil(
-            caches.open(API_CACHE).then(function (cache) {
-              return cache.put(req, clone);
-            })
-          );
-        }
-        return resp;
-      }).catch(function () {
-        return caches.match(req);
-      })
-    );
     return;
   }
 

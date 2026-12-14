@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 interface PasscodeGateProps {
   misconfigured?: boolean;
+  googleEnabled?: boolean;
   initialError?: string | null;
   onUnlocked: () => void;
 }
@@ -191,7 +192,22 @@ export function PasscodeGate(props: PasscodeGateProps) {
 
         <h1 class="pin-title">Glance</h1>
 
-        {props.misconfigured ? (
+        {props.googleEnabled ? (
+          props.misconfigured ? (
+            <div class="pin-misconfig">
+              <p class="pin-sub">Google sign-in is not configured</p>
+              <p class="pin-misconfig-hint">
+                Configure <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REDIRECT_URL</code>, <code>MONGODB_URI</code>, <code>CONFIG_ENCRYPTION_KEY</code> and <code>GLANCE_SESSION_SECRET</code> in Vercel Project Settings → Environment Variables, then redeploy.
+              </p>
+            </div>
+          ) : (
+            <div class="pin-pad-stage">
+              <div class="pin-sub">Sign in to your private dashboard</div>
+              <a class="google-signin-button" href="/api/auth?action=google_login">Continue with Google</a>
+              {props.initialError ? <div class="pin-error-slot" role="alert">{props.initialError}</div> : null}
+            </div>
+          )
+        ) : props.misconfigured ? (
           <div class="pin-misconfig">
             <p class="pin-sub">Passcode not configured</p>
             <p class="pin-misconfig-hint">

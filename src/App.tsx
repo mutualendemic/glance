@@ -40,6 +40,7 @@ import { RotateCountdown } from './components/RotateCountdown';
 import { AmbientScreen } from './components/AmbientScreen';
 import { LiveStreamsDashboard } from './components/LiveStreamsDashboard';
 import { XtreamDashboard } from './components/XtreamDashboard';
+import { SettingsDashboard } from './components/SettingsDashboard';
 
 var WEATHER_STORAGE_KEY = 'glance:lastDashboard:v1';
 var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
@@ -47,6 +48,7 @@ var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
 var LIGHT_TEMPLATE_STORAGE_KEY = 'glance:lightTemplate:v1';
+var AUTH_ACCOUNT_STORAGE_KEY = 'glance:authAccount:v1';
 // Slide order (top to bottom): weather, stocks, calendar, world, news, photos, streams, Xtream
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
@@ -346,6 +348,16 @@ var CACHED_DATA_KEYS = [
 
 function clearCachedDashboardData(): void {
   removeStorageKeys(CACHED_DATA_KEYS);
+  try {
+    var removeKeys: string[] = [];
+    for (var i = 0; i < window.localStorage.length; i++) {
+      var key = window.localStorage.key(i);
+      if (key && key.indexOf('glance-xtream-epg-v1:') === 0) removeKeys.push(key);
+    }
+    removeStorageKeys(removeKeys);
+  } catch (_err) {
+    // Ignore storage errors in private browsing.
+  }
   if ('caches' in window) {
     try {
       window.caches
@@ -373,6 +385,10 @@ export function App() {
   var isMisconfigured = _misconfigState[0];
   var setIsMisconfigured = _misconfigState[1];
 
+  var _googleAuthState = useState<boolean>(false);
+  var googleAuthEnabled = _googleAuthState[0];
+  var setGoogleAuthEnabled = _googleAuthState[1];
+
   var _authErrState = useState<string | null>(null);
   var authInitError = _authErrState[0];
   var setAuthInitError = _authErrState[1];
@@ -395,15 +411,25 @@ export function App() {
         authenticated?: boolean;
         required?: boolean;
         misconfigured?: boolean;
+        googleEnabled?: boolean;
+        user?: { id?: string; email?: string };
       }) {
         if (cancelled) return;
+        setGoogleAuthEnabled(Boolean(json && json.googleEnabled));
         if (json && json.authenticated) {
+          var accountKey = json.user && json.user.id ? 'google:' + json.user.id : 'legacy';
+          if (readStorage(AUTH_ACCOUNT_STORAGE_KEY) !== accountKey) {
+            clearCachedDashboardData();
+            removeStorageKeys([UNITS_STORAGE_KEY]);
+            writeStorage(AUTH_ACCOUNT_STORAGE_KEY, accountKey);
+          }
           setIsMisconfigured(false);
           setAuthInitError(null);
           setAuthState('unlocked');
           return;
         }
         clearCachedDashboardData();
+        removeStorageKeys([AUTH_ACCOUNT_STORAGE_KEY]);
         setIsMisconfigured(Boolean(json && json.misconfigured));
         setAuthInitError(null);
         setAuthState('locked');
@@ -411,6 +437,7 @@ export function App() {
       .catch(function () {
         if (cancelled) return;
         clearCachedDashboardData();
+        removeStorageKeys([AUTH_ACCOUNT_STORAGE_KEY]);
         setIsMisconfigured(false);
         setAuthInitError('Unable to verify session — enter PIN to retry');
         setAuthState('locked');
@@ -419,6 +446,17 @@ export function App() {
     return function () {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(function () {
+    function handleAccountStorageChange(event: StorageEvent) {
+      if (event.key === AUTH_ACCOUNT_STORAGE_KEY) {
+        clearCachedDashboardData();
+        window.location.reload();
+      }
+    }
+    window.addEventListener('storage', handleAccountStorageChange);
+    return function () { window.removeEventListener('storage', handleAccountStorageChange); };
   }, []);
 
   useEffect(
@@ -432,6 +470,7 @@ export function App() {
 
   function handleUnauthorized() {
     clearCachedDashboardData();
+    removeStorageKeys([AUTH_ACCOUNT_STORAGE_KEY]);
     setAuthState('locked');
   }
 
@@ -448,20 +487,25 @@ export function App() {
     return (
       <PasscodeGate
         misconfigured={isMisconfigured}
+        googleEnabled={googleAuthEnabled}
         initialError={authInitError}
         onUnlocked={handleUnlocked}
       />
     );
   }
 
-  return <DashboardShell onUnauthorized={handleUnauthorized} />;
+  return <DashboardShell onUnauthorized={handleUnauthorized} allowSettings={googleAuthEnabled} />;
 }
 
 interface DashboardShellProps {
   onUnauthorized: () => void;
+  allowSettings: boolean;
 }
 
 function DashboardShell(props: DashboardShellProps) {
+  var _settingsOpenState = useState(false);
+  var settingsOpen = _settingsOpenState[0];
+  var setSettingsOpen = _settingsOpenState[1];
   var _dataState = useState<WeatherResponse | null>(function () {
     return readCachedWeather();
   });
@@ -1972,6 +2016,17 @@ function DashboardShell(props: DashboardShellProps) {
           </svg>
         </button>
         ) : null}
+        {props.allowSettings ? (
+          <>
+            <div class="rail-separator" aria-hidden="true" />
+            <button type="button" class="rail-btn" onClick={function () { setSettingsOpen(true); }} title="Account and dashboard settings" aria-label="Account and dashboard settings">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ctrl-svg" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.6 2.77-.08-.02a1.7 1.7 0 0 0-1.77.34l-.06.06h-3.2l-.02-.08a1.7 1.7 0 0 0-1.22-1.22l-.08-.02-1.6-2.77.06-.06A1.7 1.7 0 0 0 10.6 14l-.08-.04v-3.2l.08-.02a1.7 1.7 0 0 0 1.22-1.22l.02-.08h3.2l.06.06a1.7 1.7 0 0 0 1.77.34l.08-.02 1.6 2.77-.06.06A1.7 1.7 0 0 0 19.4 15z" transform="translate(-2 -2)" />
+              </svg>
+            </button>
+          </>
+        ) : null}
         {autoRotate ? (
         <>
           <div class="rail-separator" aria-hidden="true" />
@@ -2007,6 +2062,12 @@ function DashboardShell(props: DashboardShellProps) {
         />
       </div>
       ) : null}
+
+      {settingsOpen ? <SettingsDashboard onClose={function () { setSettingsOpen(false); }} onSaved={function () {
+        clearCachedDashboardData();
+        removeStorageKeys([UNITS_STORAGE_KEY]);
+        window.setTimeout(function () { window.location.reload(); }, 350);
+      }} onUnauthorized={props.onUnauthorized} /> : null}
 
       {ambientVisible ? (
         <AmbientScreen

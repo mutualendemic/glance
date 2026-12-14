@@ -134,6 +134,26 @@
   }
 }
 
+.google-signin-button {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #172033;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.google-signin-button:active {
+  transform: scale(0.97);
+}
+
 .pin-error-slot {
   min-height: 20px;
   margin-bottom: 12px;

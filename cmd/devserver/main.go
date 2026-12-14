@@ -54,6 +54,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/auth", handler.AuthHandler)
+	mux.HandleFunc("/api/settings", handler.SettingsHandler)
 	mux.HandleFunc("/api/weather", handler.WeatherHandler)
 	mux.HandleFunc("/api/stocks", handler.StocksHandler)
 	mux.HandleFunc("/api/calendar", handler.CalendarHandler)
@@ -66,7 +67,7 @@ func main() {
 	mux.HandleFunc("/api/xtream", handler.XtreamHandler)
 
 	addr := "127.0.0.1:" + port
-	log.Printf("Glance Go dev API listening on http://%s (/api/auth, /api/weather, /api/stocks, /api/calendar, /api/photos, /api/world, /api/news, /api/summary, /api/streams, /api/xtream)", addr)
+	log.Printf("Glance Go dev API listening on http://%s (/api/auth, /api/settings, /api/weather, /api/stocks, /api/calendar, /api/photos, /api/world, /api/news, /api/summary, /api/streams, /api/xtream)", addr)
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatal(err)
 	}
