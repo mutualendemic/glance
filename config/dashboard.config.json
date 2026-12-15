@@ -28,17 +28,17 @@
   },
   "carousel": {
     "autoRotate": true,
-    "intervalSeconds": 15,
+    "intervalSeconds": 30,
     "manualPauseSeconds": 60,
     "schedule": [
-      { "slide": "weather", "seconds": 15 },
-      { "slide": "stocks", "seconds": 15 },
-      { "slide": "calendar", "seconds": 15 },
-      { "slide": "world", "seconds": 15 },
+      { "slide": "weather", "seconds": 30 },
+      { "slide": "stocks", "seconds": 30 },
+      { "slide": "calendar", "seconds": 30 },
+      { "slide": "world", "seconds": 30 },
       { "slide": "news", "seconds": 30 },
       { "slide": "photos", "seconds": 30 },
-      { "slide": "streams", "seconds": 180 },
-      { "slide": "xtream", "seconds": 180 }
+      { "slide": "streams", "seconds": 30 },
+      { "slide": "xtream", "seconds": 30 }
     ]
   },
   "calendar": {
