@@ -10,14 +10,14 @@ func TestParseAndNormalizeCarouselSchedule(t *testing.T) {
 	}
 
 	want := []CarouselScheduleStep{
-		{Slide: "weather", Seconds: 15},
-		{Slide: "stocks", Seconds: 15},
-		{Slide: "calendar", Seconds: 15},
-		{Slide: "world", Seconds: 15},
+		{Slide: "weather", Seconds: 30},
+		{Slide: "stocks", Seconds: 30},
+		{Slide: "calendar", Seconds: 30},
+		{Slide: "world", Seconds: 30},
 		{Slide: "news", Seconds: 30},
 		{Slide: "photos", Seconds: 30},
-		{Slide: "streams", Seconds: 180},
-		{Slide: "xtream", Seconds: 180},
+		{Slide: "streams", Seconds: 30},
+		{Slide: "xtream", Seconds: 30},
 	}
 	if len(cfg.Carousel.Schedule) != len(want) {
 		t.Fatalf("expected %d schedule steps, got %d: %+v", len(want), len(cfg.Carousel.Schedule), cfg.Carousel.Schedule)

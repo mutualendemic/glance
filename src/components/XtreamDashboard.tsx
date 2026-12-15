@@ -8,6 +8,7 @@ var XTREAM_EPG_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 var XTREAM_EPG_CACHE_MAX_ENTRIES = 1800;
 
 var XTREAM_API_URL = '/api/xtream';
+var XTREAM_PRELOAD_CHUNK = 5;
 
 interface XtreamDashboardProps {
   isActive: boolean;
@@ -209,17 +210,23 @@ function XtreamChannelPreview(props: {
         }
         return;
       }
-      if (Date.now() - startedAt >= 12000) {
+      if (Date.now() - startedAt >= 8000) {
         completePreview('No preview frame received');
         return;
       }
-      captureTimer = window.setTimeout(captureFrame, 250);
+      captureTimer = window.setTimeout(captureFrame, 120);
     }
 
     function onPlaying() {
       if (cancelled || finished || captureTimer !== null) return;
-      setStatus('Pausing on first frame…');
-      captureTimer = window.setTimeout(captureFrame, 2200);
+      setStatus('Capturing…');
+      var frameCallbackVideo = activeVideo as HTMLVideoElement & { requestVideoFrameCallback?: (callback: () => void) => number };
+      if (typeof frameCallbackVideo.requestVideoFrameCallback === 'function') {
+        // Grab the first presented frame instead of waiting on a fixed delay.
+        frameCallbackVideo.requestVideoFrameCallback(function () { captureFrame(); });
+        return;
+      }
+      captureTimer = window.setTimeout(captureFrame, 120);
     }
 
     function onMediaError() { completePreview('Preview unavailable'); }
@@ -235,7 +242,9 @@ function XtreamChannelPreview(props: {
       activeVideo.playsInline = true;
       activeVideo.addEventListener('playing', onPlaying);
       activeVideo.addEventListener('error', onMediaError);
-      watchdogTimer = window.setTimeout(function () { completePreview('No preview frame received'); }, 12000);
+      watchdogTimer = window.setTimeout(function () { completePreview('No preview frame received'); }, 8000);
+      // Start probing for a decodable frame right away instead of waiting for the playing event.
+      captureTimer = window.setTimeout(captureFrame, 400);
 
       if (props.channel.streamFormat === 'ts') {
         import('mpegts.js').then(function (module) {
@@ -293,7 +302,8 @@ function XtreamChannelPreview(props: {
 
   return <article class="xtream-channel-tile" role="button" tabIndex={0} onClick={selectChannel} onKeyDown={selectOnKey} aria-label={'Play ' + props.channel.name}>
     <div class="xtream-channel-preview">
-      {props.snapshot ? <img src={props.snapshot} alt="" /> : <video ref={videoRef} muted playsInline autoplay preload="none" />}
+      <video ref={videoRef} muted playsInline autoplay preload="auto" />
+      {props.snapshot ? <img class="xtream-channel-snapshot" src={props.snapshot} alt="" decoding="async" /> : null}
       {!props.snapshot && status ? <span class="xtream-preview-status">{status}</span> : null}
     </div>
     <div class="xtream-channel-tile-info"><strong>{props.channel.name}</strong><small>{props.programTitle || 'Programme guide loading…'}</small></div>
@@ -397,9 +407,13 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var _previewFailuresState = useState<Record<string, string>>({});
   var previewFailures = _previewFailuresState[0];
   var setPreviewFailures = _previewFailuresState[1];
+  var _settledPreviewsState = useState<Record<string, boolean>>({});
+  var settledPreviews = _settledPreviewsState[0];
+  var setSettledPreviews = _settledPreviewsState[1];
   var openingChannelRef = useRef(false);
   var playbackRetryCountRef = useRef(0);
   var fullEpgFetchedRef = useRef<Record<string, boolean>>({});
+  var categoriesPageRef = useRef(0);
 
   function registerPreview(streamId: string, controls: XtreamPreviewControls | null) {
     if (controls) {
@@ -413,11 +427,21 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     delete previewControlsRef.current[streamId];
   }
 
+  function markPreviewSettled(streamId: string) {
+    setSettledPreviews(function (current) {
+      if (current[streamId]) return current;
+      var next = Object.assign({}, current);
+      next[streamId] = true;
+      return next;
+    });
+  }
+
   function completePreview(streamId: string, failure?: string) {
     if (failure && attemptedPreviewRef.current[streamId]) {
       previewFailuresRef.current[streamId] = failure;
       setPreviewFailures(Object.assign({}, previewFailuresRef.current));
     }
+    markPreviewSettled(streamId);
   }
 
   function savePreviewSnapshot(streamId: string, image: string) {
@@ -425,6 +449,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     delete previewFailuresRef.current[streamId];
     setPreviewSnapshots(Object.assign({}, previewSnapshotsRef.current));
     setPreviewFailures(Object.assign({}, previewFailuresRef.current));
+    markPreviewSettled(streamId);
   }
 
   function cancelPreviewJobs() {
@@ -440,6 +465,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     previewFailuresRef.current = {};
     setPreviewSnapshots({});
     setPreviewFailures({});
+    setSettledPreviews({});
   }
 
   function apiGet<T>(params: { [key: string]: string }): Promise<T> {
@@ -802,6 +828,14 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var channelPages = Math.max(1, Math.ceil(filteredChannels.length / tileCount));
   var visibleCategoryTiles = visibleCategories.slice(page * tileCount, (page + 1) * tileCount);
   var visibleChannelTiles = filteredChannels.slice(page * tileCount, (page + 1) * tileCount);
+  var visibleChannelIds: Record<string, boolean> = {};
+  visibleChannelTiles.forEach(function (channel) { visibleChannelIds[channel.streamId] = true; });
+  // Preload in chunks so the provider never sees more than XTREAM_PRELOAD_CHUNK extra connections.
+  var preloadChannelTiles = view === 'channels' ? filteredChannels.filter(function (channel) {
+    return !visibleChannelIds[channel.streamId] && !settledPreviews[channel.streamId];
+  }).slice(0, XTREAM_PRELOAD_CHUNK) : [];
+  var settledChannelCount = visibleChannelTiles.filter(function (channel) { return Boolean(settledPreviews[channel.streamId]); }).length;
+  var gridPreparing = view === 'channels' && visibleChannelTiles.length > 0 && settledChannelCount < visibleChannelTiles.length;
   var manageCategories = categories.slice(page * tileCount, (page + 1) * tileCount);
   var programs = selectedStreamId && epgCache[selectedStreamId] ? epgCache[selectedStreamId].programs : [];
   var currentProgram = findCurrentProgram(programs, nowMs) || null;
@@ -860,8 +894,14 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     setPage(function (current) { return (current + direction + count) % count; });
   }
 
+  function openChannelMatrix() {
+    var index = filteredChannels.findIndex(function (channel) { return channel.streamId === selectedStreamId; });
+    setView('channels');
+    setPage(index >= 0 ? Math.floor(index / tileCount) : 0);
+  }
+
   function openChannel(channel: XtreamChannel) {
-    if (openingChannelRef.current) return;
+    if (openingChannelRef.current || gridPreparing) return;
     openingChannelRef.current = true;
     var stopFunctions = Object.keys(previewControlsRef.current).map(function (streamId) {
       return previewControlsRef.current[streamId].stop;
@@ -880,6 +920,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   }
 
   function openCategory(category: XtreamCategory) {
+    categoriesPageRef.current = page;
     resetPreviewCollection();
     setCategoryId(category.categoryId);
     setView('channels');
@@ -890,6 +931,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   function openCategoryManager() {
     var saved = selectedSourceStatus;
     setDraftCategoryIDs(saved && saved.categoriesConfigured ? (saved.categoryIds || []).slice() : categories.map(function (category) { return category.categoryId; }));
+    categoriesPageRef.current = page;
     setView('manage');
     setPage(0);
   }
@@ -996,7 +1038,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           <p>Credentials are stored encrypted. Direct stream URLs, which may contain provider credentials, are sent to your browser for playback.</p>
         </div>
       ) : view === 'channels' && message && channels.length === 0 && !loading ? (
-        <div class="xtream-notice" role="alert"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(0); }}>Categories</button>{message}</div>
+        <div class="xtream-notice" role="alert"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>Categories</button>{message}</div>
       ) : view === 'categories' ? (
         <section class="xtream-stage" onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Xtream categories">
           <div class="xtream-stage-toolbar"><span>Choose a category · swipe to browse</span><strong>Group {page + 1} / {categoryPages}</strong>{selectedSourceStatus ? <span>{visibleCategories.length} available</span> : null}</div>
@@ -1009,7 +1051,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
         </section>
       ) : view === 'manage' ? (
         <section class="xtream-stage" onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Choose visible categories">
-          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(0); }}>Back</button><span>Select the Xtream categories you want to show</span><strong>Group {page + 1} / {Math.max(1, Math.ceil(categories.length / tileCount))}</strong>{message ? <span role="alert">{message}</span> : null}</div>
+          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>Back</button><span>Select the Xtream categories you want to show</span><strong>Group {page + 1} / {Math.max(1, Math.ceil(categories.length / tileCount))}</strong>{message ? <span role="alert">{message}</span> : null}</div>
           <div class="xtream-category-manager">
             {manageCategories.map(function (category) {
               var checked = draftCategoryIDs.indexOf(category.categoryId) >= 0;
@@ -1024,9 +1066,10 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           </div>
         </section>
       ) : view === 'channels' ? (
-        <section class="xtream-stage" onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Channels in category">
-          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(0); }}>Categories</button><span>{loading ? 'Loading channels…' : String(filteredChannels.length) + ' channels · swipe to browse'}</span><strong>Group {page + 1} / {channelPages}</strong></div>
+        <section class={gridPreparing ? 'xtream-stage xtream-grid-busy' : 'xtream-stage'} onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Channels in category">
+          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>Categories</button><span>{loading ? 'Loading channels…' : gridPreparing ? 'Preparing channels ' + settledChannelCount + ' / ' + visibleChannelTiles.length + '…' : String(filteredChannels.length) + ' channels · swipe to browse'}</span><strong>Group {page + 1} / {channelPages}</strong></div>
           <div class="xtream-tile-grid xtream-channel-grid">
+            {gridPreparing ? <div class="xtream-grid-loader" role="status" aria-live="polite"><span class="xtream-grid-loader-spinner" aria-hidden="true" /><span>Preparing channels {settledChannelCount} / {visibleChannelTiles.length}</span></div> : null}
             {visibleChannelTiles.map(function (channel) {
               var currentTitle = findCurrentProgram(epgCache[channel.streamId]?.programs || [], nowMs)?.title;
               return <XtreamChannelPreview key={channel.streamId} channel={channel} programTitle={currentTitle || (epgCache[channel.streamId] ? 'No current programme data' : undefined)} snapshot={previewSnapshots[channel.streamId]} alreadyAttempted={Boolean(attemptedPreviewRef.current[channel.streamId])} failureMessage={previewFailures[channel.streamId]} registerPreview={registerPreview} onSnapshot={savePreviewSnapshot} onPreviewComplete={completePreview} onSelect={function () { openChannel(channel); }} />;
@@ -1034,12 +1077,17 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
             {loading && channels.length === 0 ? <div class="xtream-empty">Loading channels…</div> : null}
             {!loading && filteredChannels.length === 0 ? <div class="xtream-empty">No matching channels.</div> : null}
           </div>
+          {preloadChannelTiles.length > 0 ? <div class="xtream-preload-grid" aria-hidden="true">
+            {preloadChannelTiles.map(function (channel) {
+              return <XtreamChannelPreview key={'preload-' + channel.streamId} channel={channel} snapshot={previewSnapshots[channel.streamId]} alreadyAttempted={Boolean(attemptedPreviewRef.current[channel.streamId])} failureMessage={previewFailures[channel.streamId]} registerPreview={registerPreview} onSnapshot={savePreviewSnapshot} onPreviewComplete={completePreview} onSelect={function () {}} />;
+            })}
+          </div> : null}
         </section>
       ) : (
         <div class="xtream-layout" onTouchStart={startSwipe} onTouchEnd={finishSwipe}>
           <section class="xtream-channel-panel" aria-label="Live channels">
             <div class="xtream-channel-list-header">
-              <button type="button" class="xtream-action" onClick={function () { setPlaybackReady(false); setPlaybackAttempt(0); setPlaybackRequest(playbackRequest + 1); setView('channels'); setPage(0); }}>Channel matrix</button>
+              <button type="button" class="xtream-action" onClick={openChannelMatrix}>Channel matrix</button>
               <span>{filteredChannels.length}{epgLoading ? ' · EPG ' + epgProgress.done + '/' + epgProgress.total : ''}</span>
             </div>
             <div class="xtream-channel-list">
@@ -1052,7 +1100,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
                     onClick={function () { setPlaybackReady(false); setPlaybackAttempt(0); setPlaybackRequest(playbackRequest + 1); setSelectedStreamId(channel.streamId); setView('detail'); }}
                     aria-current={active ? 'true' : undefined}
                   >
-                    {channel.icon ? <img src={channel.icon} alt="" loading="lazy" /> : <span class="xtream-channel-placeholder">TV</span>}
+                    {channel.icon ? <img src={channel.icon} alt="" loading="eager" /> : <span class="xtream-channel-placeholder">TV</span>}
                     <span class="xtream-channel-copy">
                       <span class="xtream-channel-name">{channel.name}</span>
                       <span class="xtream-channel-program">

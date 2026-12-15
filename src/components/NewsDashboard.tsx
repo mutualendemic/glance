@@ -105,6 +105,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
         {item.imageUrl ? <img class="news-item-image" src={item.imageUrl} alt="" aria-hidden="true" /> : null}
         <div class="news-item-main">
           <div class="news-item-title news-clamp-2">{item.title}</div>
+          {item.summary ? <div class="news-item-summary news-clamp-2">{item.summary}</div> : null}
           <div class="news-item-meta">
             {item.publishedMs ? <span>{formatTimeAgo(item.publishedMs, props.nowMs)}</span> : null}
             {item.source ? <span class="news-domain">{item.source}</span> : null}
