@@ -239,3 +239,5 @@ npm run test:api     # Go unit tests
 npm run build        # TypeScript check + Vite Safari 12 production build
 npm run screenshots  # Refresh docs/screenshots/*.jpg using local servers + headless Chrome
 ```
+
+- For Android/Termux viewport testing and screenshot setup, see [UI and Responsive Testing from Termux](docs/TERMUX_UI_TESTING.md).

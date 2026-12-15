@@ -180,6 +180,11 @@
   will-change: transform;
 }
 
+/* Alternate feed directions so neighboring columns move in opposite directions. */
+.news-card:nth-child(even) .news-list-track-loop {
+  animation-direction: reverse;
+}
+
 .news-list-track-loop:hover {
   animation-play-state: paused !important;
 }

@@ -314,8 +314,10 @@
 .settings-map-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .settings-map-header h2 { margin: 0; color: #f1f5f9; font-size: 17px; }
 .settings-map-header p { margin: 5px 0 0; color: #94a3b8; font-size: 11px; }
-.settings-map-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 7px; }
+.settings-map-search { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 7px; }
 .settings-map-search > input { min-width: 0; min-height: 37px; box-sizing: border-box; padding: 8px 10px; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 8px; outline: none; background: #0f172a; color: #f1f5f9; font: inherit; font-size: 12px; }
+.settings-map-location { min-height: 37px; padding: 8px 10px; border: 1px solid rgba(56, 189, 248, 0.38); border-radius: 8px; background: rgba(56, 189, 248, 0.12); color: #bae6fd; font: inherit; font-size: 12px; cursor: pointer; }
+.settings-map-location:disabled { cursor: wait; opacity: 0.65; }
 .settings-map-search > input:focus { border-color: #38bdf8; }
 .settings-map-search-error { grid-column: 1 / -1; color: #fca5a5; font-size: 11px; }
 .settings-map-search-results { grid-column: 1 / -1; display: grid; max-height: 150px; overflow: auto; gap: 4px; padding: 4px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 8px; background: #0f172a; }

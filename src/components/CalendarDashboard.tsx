@@ -112,6 +112,7 @@ class MonthPanel extends Component<MonthPanelProps> {
 
                         <div class="cal-cell-events">
                           {visibleChips.map(function (item) {
+                            var chipColor = item.isHoliday ? (item.color || '#fbbf24') : (item.color || '#38bdf8');
                             return (
                               <div
                                 key={item.id}
@@ -122,11 +123,19 @@ class MonthPanel extends Component<MonthPanelProps> {
                                 }
                                 style={
                                   item.isHoliday
-                                    ? undefined
-                                    : { borderLeftColor: item.color || '#38bdf8' }
+                                    ? {
+                                        borderLeftColor: chipColor,
+                                        backgroundColor: calendarColorWithAlpha(chipColor, 0.16),
+                                      }
+                                    : { borderLeftColor: chipColor }
                                 }
                               >
-                                <span class="cal-chip-text">{item.title}</span>
+                                <span
+                                  class="cal-chip-text"
+                                  style={item.isHoliday ? { color: chipColor } : undefined}
+                                >
+                                  {item.title}
+                                </span>
                               </div>
                             );
                           })}
@@ -146,6 +155,20 @@ class MonthPanel extends Component<MonthPanelProps> {
 }
 
 var HIDDEN_CALS_STORAGE_KEY = 'glance:hiddenCalendars:v1';
+
+function calendarColorWithAlpha(hex: string, alpha: number): string {
+  var value = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!value) return 'rgba(251, 191, 36, ' + String(alpha) + ')';
+  var raw = value[1];
+  var r = parseInt(raw.slice(0, 2), 16);
+  var g = parseInt(raw.slice(2, 4), 16);
+  var b = parseInt(raw.slice(4, 6), 16);
+  return 'rgba(' + String(r) + ', ' + String(g) + ', ' + String(b) + ', ' + String(alpha) + ')';
+}
+
+function holidayColor(event: CalendarEvent): string {
+  return event.color || '#fbbf24';
+}
 
 // Demo mode (?demo=calendar): the API serves generated sample calendars
 var CALENDAR_DEMO_MODE = (function () {
@@ -1266,11 +1289,17 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                           }
                           style={
                             ev.isHoliday
-                              ? undefined
+                              ? {
+                                  borderLeftColor: holidayColor(ev),
+                                  backgroundColor: calendarColorWithAlpha(holidayColor(ev), 0.14),
+                                }
                               : { borderLeftColor: ev.color || '#38bdf8' }
                           }
                         >
-                          <span class="cal-allday-badge">
+                          <span
+                            class="cal-allday-badge"
+                            style={ev.isHoliday ? { color: holidayColor(ev) } : undefined}
+                          >
                             {ev.isHoliday ? 'Holiday' : 'All Day'}
                           </span>
                           <span class="cal-allday-title">{ev.title}</span>
@@ -1294,11 +1323,19 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                       if (isNow) itemClass += ' cal-event-now';
                       if (isPast) itemClass += ' cal-event-past';
 
+                      var eventColor = ev.isHoliday ? holidayColor(ev) : (ev.color || '#38bdf8');
                       return (
                         <div
                           key={ev.id}
                           class={itemClass}
-                          style={{ borderLeftColor: ev.color || '#38bdf8' }}
+                          style={
+                            ev.isHoliday
+                              ? {
+                                  borderLeftColor: eventColor,
+                                  backgroundColor: calendarColorWithAlpha(eventColor, 0.12),
+                                }
+                              : { borderLeftColor: eventColor }
+                          }
                         >
                           <div class="cal-event-time-row">
                             <span class="cal-event-time">

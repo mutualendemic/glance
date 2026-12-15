@@ -41,6 +41,7 @@ import { AmbientScreen } from './components/AmbientScreen';
 import { LiveStreamsDashboard } from './components/LiveStreamsDashboard';
 import { XtreamDashboard } from './components/XtreamDashboard';
 import { SettingsDashboard } from './components/SettingsDashboard';
+import { installTranslations, useLanguage } from './utils/i18n';
 
 var WEATHER_STORAGE_KEY = 'glance:lastDashboard:v1';
 var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
@@ -443,6 +444,8 @@ function clearCachedDashboardData(): void {
 }
 
 export function App() {
+  useLanguage();
+  useEffect(function () { installTranslations(); }, []);
   var _authState = useState<'checking' | 'locked' | 'unlocked' | 'guest'>('checking');
   var authState = _authState[0];
   var setAuthState = _authState[1];
@@ -797,7 +800,7 @@ function DashboardShell(props: DashboardShellProps) {
   }
 
   function handleManualSlideSelect(nextSlide: number) {
-    setCarouselHold(false);
+    // Switching dashboards must not silently resume an explicit carousel pause.
     recordUserActivity();
     setActiveSlide(nextSlide);
   }
@@ -890,14 +893,12 @@ function DashboardShell(props: DashboardShellProps) {
         recordUserActivity();
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-        setCarouselHold(false);
         setActiveSlide(function (prev) {
           var order = enabledSlideListRef.current;
           var index = order.indexOf(prev);
           return index >= 0 && index < order.length - 1 ? order[index + 1] : prev;
         });
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-        setCarouselHold(false);
         setActiveSlide(function (prev) {
           var order = enabledSlideListRef.current;
           var index = order.indexOf(prev);
@@ -1671,6 +1672,7 @@ function DashboardShell(props: DashboardShellProps) {
         <section class="carousel-slide" aria-hidden={activeSlide !== 1}>
           <StocksDashboard
             isActive={activeSlide === 1 && !ambientVisible}
+            slideShowActive={autoRotate && !carouselHold}
             preload={preloadReady && !ambientVisible}
             timeFormat={timeFormat}
             cardMetric={stockMetric}
@@ -1783,7 +1785,7 @@ function DashboardShell(props: DashboardShellProps) {
         {enabledSlides[STREAMS_SLIDE] ? (
         <section class="carousel-slide" aria-hidden={activeSlide !== STREAMS_SLIDE}>
           <LiveStreamsDashboard
-            isActive={activeSlide === STREAMS_SLIDE && !ambientVisible}
+            isActive={activeSlide === STREAMS_SLIDE && !ambientVisible && !carouselHold}
             onUnauthorized={props.onUnauthorized}
           />
         </section>
@@ -1791,7 +1793,7 @@ function DashboardShell(props: DashboardShellProps) {
         {enabledSlides[XTREAM_SLIDE] ? (
         <section class="carousel-slide" aria-hidden={activeSlide !== XTREAM_SLIDE}>
           <XtreamDashboard
-            isActive={activeSlide === XTREAM_SLIDE && !ambientVisible}
+            isActive={activeSlide === XTREAM_SLIDE && !ambientVisible && !carouselHold}
             onUnauthorized={props.onUnauthorized}
           />
         </section>

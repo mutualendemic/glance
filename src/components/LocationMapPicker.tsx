@@ -57,6 +57,8 @@ export function LocationMapPicker(props: LocationMapPickerProps) {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [selectedPlace, setSelectedPlace] = useState<LocationChoice | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
   const mapRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<any>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -80,6 +82,38 @@ export function LocationMapPicker(props: LocationMapPickerProps) {
     return function () {
       if (searchAbortRef.current) searchAbortRef.current.abort();
     };
+  }, []);
+
+  function useCurrentLocation() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError('Your browser does not provide location access.');
+      return;
+    }
+    setLocating(true);
+    setLocationError('');
+    navigator.geolocation.getCurrentPosition(function (position) {
+      const point = { lat: position.coords.latitude, lon: position.coords.longitude };
+      let timezone = '';
+      try {
+        timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      } catch (_err) {
+        // Coordinates can still be used when timezone detection is unavailable.
+      }
+      setSelected(point);
+      setCenter(point);
+      setZoom(12);
+      setSelectedPlace({ ...point, name: 'Current location', timezone: timezone });
+      setLocating(false);
+    }, function (error) {
+      setLocationError(error && error.code === error.PERMISSION_DENIED
+        ? 'Location access was denied. Search or choose a point on the map.'
+        : 'Unable to determine your current location.');
+      setLocating(false);
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  }
+
+  useEffect(function () {
+    if (initial.lat === 0 && initial.lon === 0) useCurrentLocation();
   }, []);
 
   async function searchLocations() {
@@ -235,6 +269,8 @@ export function LocationMapPicker(props: LocationMapPickerProps) {
             }}
           />
           <button type="button" class="settings-save" disabled={searching} onClick={function () { void searchLocations(); }}>{searching ? 'Searching…' : 'Search'}</button>
+          <button type="button" class="settings-map-location" disabled={locating} onClick={useCurrentLocation}>{locating ? 'Locating…' : 'Use my location'}</button>
+          {locationError ? <span class="settings-map-search-error" role="status">{locationError}</span> : null}
           {searchError ? <span class="settings-map-search-error" role="status">{searchError}</span> : null}
           {searchResults.length > 0 ? <div class="settings-map-search-results" role="listbox" aria-label="Matching places">
             {searchResults.map(function (result, index) {

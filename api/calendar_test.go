@@ -10,6 +10,21 @@ import (
 	"time"
 )
 
+func TestPublicHolidayCalendarColorIsSharedPerCountry(t *testing.T) {
+	countries := []string{"PT", "GB"}
+	ptColor := publicHolidayCalendarColor("PT", countries)
+	gbColor := publicHolidayCalendarColor("GB", countries)
+	if ptColor == gbColor {
+		t.Fatalf("expected Portugal and UK holiday calendars to have different colors, got %q", ptColor)
+	}
+	if publicHolidayCalendarColor("PT", countries) != ptColor {
+		t.Fatal("Portugal holiday color changed across repeated calls")
+	}
+	if publicHolidayCalendarColor("GB", countries) != gbColor {
+		t.Fatal("UK holiday color changed across repeated calls")
+	}
+}
+
 func TestParseCalendarSourcesFromEnv(t *testing.T) {
 	t.Setenv("CALENDAR_ICS_URLS", `webcal://example.com/a.ics, https://example.com/b.ics`)
 	srcs := parseCalendarSourcesFromEnv()

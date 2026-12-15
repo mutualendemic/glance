@@ -117,6 +117,17 @@ var defaultCalendarPalette = []string{
 	"#fbbf24", // amber
 }
 
+var publicHolidayPalette = []string{
+	"#fbbf24", // amber
+	"#fb7185", // rose
+	"#c084fc", // violet
+	"#22d3ee", // cyan
+	"#4ade80", // emerald
+	"#60a5fa", // blue
+	"#f97316", // orange
+	"#f472b6", // pink
+}
+
 var calendarCountryNames = map[string]string{
 	"PT": "Portugal", "US": "United States", "GB": "United Kingdom", "ES": "Spain", "FR": "France",
 	"DE": "Germany", "IT": "Italy", "NL": "Netherlands", "IE": "Ireland", "CA": "Canada", "AU": "Australia",
@@ -186,6 +197,20 @@ func calendarCountryName(country string) string {
 		return name
 	}
 	return "Public"
+}
+
+// publicHolidayCalendarColor assigns one stable color to all holidays in one
+// country calendar. The selected-country position keeps PT and GB, or any two
+// selected countries, visually distinct even if their hash values happen to match.
+func publicHolidayCalendarColor(country string, holidayCountries []string) string {
+	country = strings.ToUpper(strings.TrimSpace(country))
+	for i, selected := range holidayCountries {
+		if strings.EqualFold(strings.TrimSpace(selected), country) {
+			return publicHolidayPalette[i%len(publicHolidayPalette)]
+		}
+	}
+	sum := sha1.Sum([]byte(strings.ToLower(country)))
+	return publicHolidayPalette[int(sum[0])%len(publicHolidayPalette)]
 }
 
 // CalendarHandler serves GET /api/calendar on Vercel (and locally via cmd/devserver).
@@ -260,7 +285,11 @@ func CalendarHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if !isDemo {
 		for _, country := range holidayCountries {
-			calendars = append(calendars, CalendarMeta{ID: "public-holidays-" + strings.ToLower(country), Name: calendarCountryName(country) + " Public Holidays", Color: "#fbbf24"})
+			calendars = append(calendars, CalendarMeta{
+				ID:    "public-holidays-" + strings.ToLower(country),
+				Name:  calendarCountryName(country) + " Public Holidays",
+				Color: publicHolidayCalendarColor(country, holidayCountries),
+			})
 		}
 	}
 
@@ -347,7 +376,7 @@ func CalendarHandler(w http.ResponseWriter, r *http.Request) {
 					allEvents = append(allEvents, CalendarEvent{
 						ID:         holidayCalendarID + "-" + holiday.Date + "-" + shortHash(holiday.Name),
 						CalendarID: holidayCalendarID, CalendarName: calendarCountryName(holidayCountry) + " Public Holidays",
-						Color: "#fbbf24", Title: holiday.Name, Date: holiday.Date, AllDay: true,
+						Color: publicHolidayCalendarColor(holidayCountry, holidayCountries), Title: holiday.Name, Date: holiday.Date, AllDay: true,
 						StartMs: start.UnixMilli(), EndMs: start.AddDate(0, 0, 1).UnixMilli(), IsHoliday: true, IsDayOff: true,
 					})
 				}

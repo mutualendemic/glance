@@ -272,6 +272,27 @@
 }
 
 /* Compact adjustments for tighter landscape heights */
+/* iPad mini 2 (1024x768): keep the two-row city-card footer inside the viewport. */
+@media (min-width: 761px) and (max-height: 768px) {
+  .weather-slide-multi .cities-grid {
+    margin-top: 8px;
+  }
+
+  .weather-slide-multi .cities-row-compact .city-card {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+
+  .weather-slide-multi .cities-row-compact .city-card-header,
+  .weather-slide-multi .cities-row-compact .city-card-body {
+    margin-bottom: 5px;
+  }
+
+  .weather-slide-multi .cities-row-compact .city-card-footer {
+    padding-top: 6px;
+  }
+}
+
 @media (max-height: 700px) {
   .dashboard-content {
     padding-bottom: 10px;
@@ -1475,7 +1496,7 @@
 }
 
 /* Compact landscape phones: preserve the two-column layouts, but scale type and gutters. */
-@media (max-width: 900px) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 500px) {
   .dashboard-content,
   .weather-slide .dashboard-content,
   .weather-slide-multi .dashboard-content,
@@ -1506,12 +1527,276 @@
     flex: 1 1 auto;
   }
 
+  /* Ultra-short mobile landscape: keep the ticker, full chart, and watchlist in separate bands. */
+  .stocks-content {
+    justify-content: flex-start;
+    padding: 7px 44px 5px 10px;
+    padding-top: calc(7px + env(safe-area-inset-top));
+    padding-right: calc(44px + env(safe-area-inset-right));
+    padding-bottom: calc(5px + env(safe-area-inset-bottom));
+    padding-left: calc(10px + env(safe-area-inset-left));
+  }
+
+  .stocks-hero-stage {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .stocks-hero-top {
+    min-height: 48px;
+    height: 48px;
+    align-items: flex-end;
+    margin-bottom: 3px;
+  }
+
+  .stocks-hero-top .hero-top-center {
+    top: 0;
+    right: 180px;
+    left: auto;
+    transform: none;
+  }
+
+  .stocks-hero-top .top-controls {
+    height: 24px;
+    padding: 0 3px;
+  }
+
+  .stocks-hero-top .top-controls > :not(:last-child) {
+    margin-right: 1px;
+  }
+
+  .stocks-hero-top .ctrl-btn,
+  .stocks-hero-top .ctrl-btn-mode {
+    height: 21px;
+    min-width: 22px;
+    padding: 0 5px;
+    font-size: 9px;
+  }
+
+  .stocks-hero-top .ctrl-btn-icon {
+    min-width: 22px;
+    padding: 0 4px;
+  }
+
+  .stocks-hero-top .hero-location-row {
+    margin-bottom: 1px;
+  }
+
+  .stocks-hero-top .hero-location-label,
+  .stocks-updated-tag,
+  .stocks-exchange-tag,
+  .stocks-earnings-tag {
+    font-size: 8px;
+  }
+
+  .stocks-hero-top .hero-location-row .status-dot {
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+  }
+
+  .stock-logo-hero {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    margin-right: 6px;
+  }
+
+  .stocks-hero-ticker,
+  .stocks-hero-price {
+    font-size: 20px;
+  }
+
+  .stocks-hero-symbol-sub,
+  .stocks-hero-name,
+  .stocks-hero-change,
+  .stocks-hero-meta {
+    font-size: 9px;
+  }
+
+  .stocks-hero-name {
+    margin-top: 1px;
+  }
+
+  .stocks-hero-meta {
+    margin-top: 1px;
+  }
+
+  .stocks-exchange-tag,
+  .stocks-earnings-tag {
+    padding: 1px 3px;
+  }
+
   .stocks-chart-card {
-    min-height: 120px;
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    padding: 3px 7px 4px;
+    border-radius: 10px;
+  }
+
+  .stocks-range-bar {
+    height: 19px;
+    margin-bottom: 2px;
+  }
+
+  .range-btn {
+    height: 18px;
+    padding: 0 6px;
+    font-size: 9px;
   }
 
   .stock-chart-canvas-area {
-    min-height: 90px;
+    min-height: 0;
+  }
+
+  .stock-x-axis {
+    margin-top: 2px;
+  }
+
+  .stock-x-label {
+    font-size: 8px;
+  }
+
+  .stocks-grid {
+    flex: 0 0 78px;
+    max-height: 78px;
+    margin-top: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .stocks-row {
+    width: max-content;
+    min-width: 100%;
+    height: 36px;
+  }
+
+  .stocks-row-next {
+    margin-top: 3px;
+  }
+
+  .stock-card {
+    flex: 0 0 126px;
+    min-width: 126px;
+    height: 36px;
+    padding: 3px 6px;
+    border-radius: 8px;
+  }
+
+  .stock-card-label,
+  .stock-card-price {
+    font-size: 10px;
+  }
+
+  .stock-card-name {
+    margin-bottom: 0;
+    font-size: 8px;
+  }
+
+  .stock-pct-badge {
+    padding: 1px 3px;
+    font-size: 8px;
+  }
+
+  /* On short landscape screens, make news a horizontal, full-height feed
+     instead of squeezing several desktop columns into the available width. */
+  .news-content {
+    justify-content: flex-start;
+    padding: 7px 44px 5px 10px;
+    padding-top: calc(7px + env(safe-area-inset-top));
+    padding-right: calc(44px + env(safe-area-inset-right));
+    padding-bottom: calc(5px + env(safe-area-inset-bottom));
+    padding-left: calc(10px + env(safe-area-inset-left));
+  }
+
+  .news-header {
+    min-height: 28px;
+    margin-bottom: 4px;
+  }
+
+  .news-title {
+    font-size: 18px;
+  }
+
+  .news-date-tag,
+  .news-updated {
+    font-size: 8px;
+  }
+
+  .news-header-center {
+    top: 0;
+    right: 0;
+    bottom: auto;
+    left: auto;
+    transform: none;
+  }
+
+  .news-header-center .top-controls {
+    height: 24px;
+  }
+
+  .news-grid {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0 -4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .news-card {
+    flex: 0 0 88%;
+    width: 88%;
+    margin: 0 4px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    scroll-snap-align: start;
+  }
+
+  .news-card-head {
+    margin-bottom: 3px;
+  }
+
+  .news-badge {
+    min-width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    font-size: 9px;
+  }
+
+  .news-card-title {
+    font-size: 9px;
+  }
+
+  .news-item {
+    padding: 5px 0;
+  }
+
+  .news-item-image {
+    width: 38px;
+    height: 38px;
+  }
+
+  .news-item-title,
+  .news-item-zh .news-item-title {
+    font-size: 10px;
+  }
+
+  .news-item-meta,
+  .news-featured-meta {
+    font-size: 8px;
+  }
+
+  .news-featured-card {
+    height: 58px;
+    min-height: 58px;
+    margin-top: 4px;
+  }
+
+  .news-featured-title {
+    font-size: 10px;
   }
 
   .cal-month-card {

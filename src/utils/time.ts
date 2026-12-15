@@ -1,4 +1,5 @@
 import type { TimeFormat } from '../types';
+import { detectLanguage } from './i18n';
 
 export const WEEKDAYS_LONG = [
   'Sunday',
@@ -28,19 +29,30 @@ export const MONTHS_LONG = [
 ];
 
 export const MONTHS_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
+
+function updateDateNames() {
+  const locale = detectLanguage();
+  const longDays: string[] = [], shortDays: string[] = [];
+  const longMonths: string[] = [], shortMonths: string[] = [];
+  for (let day = 0; day < 7; day++) {
+    const date = new Date(Date.UTC(2023, 0, 1 + day));
+    longDays.push(new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(date));
+    shortDays.push(new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(date));
+  }
+  for (let month = 0; month < 12; month++) {
+    const date = new Date(Date.UTC(2023, month, 1));
+    longMonths.push(new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(date));
+    shortMonths.push(new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(date));
+  }
+  WEEKDAYS_LONG.splice(0, WEEKDAYS_LONG.length, ...longDays);
+  WEEKDAYS_SHORT.splice(0, WEEKDAYS_SHORT.length, ...shortDays);
+  MONTHS_LONG.splice(0, MONTHS_LONG.length, ...longMonths);
+  MONTHS_SHORT.splice(0, MONTHS_SHORT.length, ...shortMonths);
+}
+updateDateNames();
+if (typeof window !== 'undefined') window.addEventListener('glance-language-change', updateDateNames);
 
 export interface CityClockInfo {
   hoursDisplay: string;

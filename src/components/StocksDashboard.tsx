@@ -27,10 +27,13 @@ import { StockLogo } from './StockLogo';
 import { readStorage, readStorageJSON, writeStorage, writeStorageJSON } from '../utils/storage';
 
 export var STOCKS_STORAGE_KEY = 'glance:lastStocks:v6';
-var STOCK_AUTO_ROTATE_MS = 30 * 1000;
+// Keep this shorter than the dashboard's usual per-slide dwell time so the
+// watchlist advances before the carousel leaves the Stocks slide.
+var STOCK_AUTO_ROTATE_MS = 5 * 1000;
 
 interface StocksDashboardProps {
   isActive: boolean;
+  slideShowActive?: boolean;
   preload?: boolean;
   timeFormat: TimeFormat;
   cardMetric: StockCardMetric;
@@ -339,10 +342,11 @@ export function StocksDashboard(props: StocksDashboardProps) {
     fetchStocks(sym, selectedRange, true, true);
   }
 
-  // Cycle the hero chart through the watchlist while the Stocks slide is visible.
+  // Cycle the hero chart through the watchlist while the Stocks slide is visible
+  // and the dashboard slideshow is running.
   useEffect(
     function () {
-      if (!props.isActive || quotes.length < 2) return;
+      if (!props.isActive || !props.slideShowActive || quotes.length < 2) return;
       var timer = window.setInterval(function () {
         var currentIndex = quotes.findIndex(function (quote) {
           return quote.symbol === selectedSymbolRef.current;
@@ -354,7 +358,7 @@ export function StocksDashboard(props: StocksDashboardProps) {
         window.clearInterval(timer);
       };
     },
-    [props.isActive, quotes]
+    [props.isActive, props.slideShowActive, quotes]
   );
 
   function handleSelectRange(rng: StockRange) {

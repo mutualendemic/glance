@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LocationMapPicker } from './LocationMapPicker';
+import { getLanguagePreference, saveLanguage } from '../utils/i18n';
 
 interface CitySetting { id: string; name: string; region: string; lat: number; lon: number; timezone: string; }
 interface StockSetting { symbol: string; label: string; name: string; format: 'currency' | 'points' | 'yield'; }
@@ -204,9 +205,69 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
   }
 
   function addCity() {
+    var id = makeId('city');
     setForm(function (previous) {
-      return Object.assign({}, previous, { cities: previous.cities.concat([{ id: makeId('city'), name: '', region: '', lat: 38.6979, lon: -9.3017, timezone: 'Europe/Lisbon' }]) });
+      var fallback = previous.cities[0];
+      var initialCity = fallback
+        ? { id: id, name: fallback.name, region: fallback.region, lat: fallback.lat, lon: fallback.lon, timezone: fallback.timezone }
+        : { id: id, name: 'Current location', region: '', lat: 0, lon: 0, timezone: '' };
+      return Object.assign({}, previous, { cities: previous.cities.concat([initialCity]) });
     });
+
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(function (position) {
+        var lat = position.coords.latitude;
+        var lon = position.coords.longitude;
+        var timezone = '';
+        try {
+          timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        } catch (_err) {
+          // The coordinates are still useful if timezone detection is unavailable.
+        }
+        setForm(function (previous) {
+          var cities = previous.cities.map(function (city) {
+            if (city.id !== id) return city;
+            return Object.assign({}, city, { name: 'Current location', region: '', lat: lat, lon: lon, timezone: timezone });
+          });
+          return Object.assign({}, previous, { cities: cities });
+        });
+        setError('');
+      }, function () {
+        // Keep the configured-city fallback already applied by setForm.
+        setError('Location detection unavailable. Add or select one of your configured locations below.');
+      }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+    } else {
+      setError('Location detection unavailable. Add or select one of your configured locations below.');
+    }
+  }
+
+  function useMyLocationAsDefault() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setError('Location detection unavailable. Choose a location from your configured list below.');
+      return;
+    }
+    setError('');
+    navigator.geolocation.getCurrentPosition(function (position) {
+      var lat = position.coords.latitude;
+      var lon = position.coords.longitude;
+      var timezone = '';
+      try {
+        timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      } catch (_err) {
+        // Coordinates are sufficient if timezone detection is unavailable.
+      }
+      setForm(function (previous) {
+        if (previous.cities.length === 0) {
+          return Object.assign({}, previous, { cities: [{ id: makeId('city'), name: 'Current location', region: '', lat: lat, lon: lon, timezone: timezone }] });
+        }
+        var cities = previous.cities.slice();
+        cities[0] = Object.assign({}, cities[0], { name: 'Current location', region: '', lat: lat, lon: lon, timezone: timezone });
+        return Object.assign({}, previous, { cities: cities });
+      });
+      setError('');
+    }, function () {
+      setError('Location detection unavailable. Using your configured location list instead.');
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
   }
 
   function removeCity(index: number) {
@@ -347,12 +408,13 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
                 <div class="settings-inline-fields">
                   <label>Temperature<select value={form.units} onChange={function (event) { setForm(Object.assign({}, form, { units: (event.currentTarget as HTMLSelectElement).value as 'C' | 'F' })); }}><option value="C">Celsius</option><option value="F">Fahrenheit</option></select></label>
                   <label>Clock<select value={form.timeFormat} onChange={function (event) { setForm(Object.assign({}, form, { timeFormat: (event.currentTarget as HTMLSelectElement).value as '12h' | '24h' })); }}><option value="24h">24-hour</option><option value="12h">12-hour</option></select></label>
+                  <label>Language<select value={getLanguagePreference()} onChange={function (event) { saveLanguage((event.currentTarget as HTMLSelectElement).value as 'auto' | 'pt-PT' | 'en-GB'); }}><option value="auto">Use browser language</option><option value="pt-PT">Português (Portugal)</option><option value="en-GB">English (UK)</option></select></label>
                 </div>
               </section>
             </> : null}
 
             {activePage === 'weather' ? <section class="settings-section">
-              <div class="settings-section-heading"><div><h2>Weather locations</h2><p>Search for a place or choose a point on the map. Search results fill the city, region, and time zone.</p></div><button type="button" class="settings-add" onClick={addCity}>Add location</button></div>
+              <div class="settings-section-heading"><div><h2>Weather locations</h2><p>Use your current location as the default, or choose from all configured locations below. Search results fill the city, region, and time zone.</p></div><div class="settings-header-actions"><button type="button" class="settings-add" onClick={useMyLocationAsDefault}>Use my location</button><button type="button" class="settings-add" onClick={addCity}>Add location</button></div></div>
               {form.cities.map(function (city, index) {
                 return <div class="settings-city-card" key={city.id}>
                   <div class="settings-city-fields">
