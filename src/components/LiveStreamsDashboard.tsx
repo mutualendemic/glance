@@ -9,7 +9,7 @@ var STREAMS_TILE_COUNT_KEY = 'glance-m3u-tile-count-v1';
 var STREAM_STATUS_CACHE_PREFIX = 'glance-m3u-preflight-v1:';
 var STREAM_STATUS_TTL_MS = 30 * 60 * 1000;
 var STREAM_STATUS_CACHE_LIMIT = 4000;
-var STREAM_ROTATE_MS = 60 * 1000;
+var STREAM_ROTATE_MS = 10 * 1000;
 
 interface StreamStatusEntry { available: boolean; checkedAt: number; }
 type StreamStatusCache = Record<string, StreamStatusEntry>;

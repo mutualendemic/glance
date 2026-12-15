@@ -352,17 +352,17 @@ func normalizeCarouselSchedule(raw []CarouselScheduleStep, fallbackSeconds int) 
 	if len(normalized) == 0 {
 		return []CarouselScheduleStep{
 			{Slide: "photos", Seconds: 60},
-			{Slide: "weather", Seconds: 15},
+			{Slide: "weather", Seconds: 30},
 			{Slide: "photos", Seconds: 60},
-			{Slide: "stocks", Seconds: 15},
+			{Slide: "stocks", Seconds: 30},
 			{Slide: "photos", Seconds: 60},
-			{Slide: "calendar", Seconds: 15},
+			{Slide: "calendar", Seconds: 30},
 			{Slide: "photos", Seconds: 60},
-			{Slide: "world", Seconds: 15},
+			{Slide: "world", Seconds: 30},
 			{Slide: "photos", Seconds: 60},
 			{Slide: "news", Seconds: 30},
-			{Slide: "streams", Seconds: 180},
-			{Slide: "xtream", Seconds: 180},
+			{Slide: "streams", Seconds: 30},
+			{Slide: "xtream", Seconds: 30},
 		}
 	}
 	return normalized

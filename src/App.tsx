@@ -67,17 +67,17 @@ var DEFAULT_SECTION_ORDER: number[] = [0, 1, 2, 3, NEWS_SLIDE, PHOTOS_SLIDE, STR
 
 var DEFAULT_ROTATION_SCHEDULE: ResolvedRotationStep[] = [
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
-  { slide: 0, seconds: 15 }, // weather
+  { slide: 0, seconds: 30 }, // weather
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
-  { slide: 1, seconds: 15 }, // stocks
+  { slide: 1, seconds: 30 }, // stocks
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
-  { slide: 2, seconds: 15 }, // calendar
+  { slide: 2, seconds: 30 }, // calendar
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
-  { slide: 3, seconds: 15 }, // world
+  { slide: 3, seconds: 30 }, // world
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
   { slide: NEWS_SLIDE, seconds: 30 }, // news
-  { slide: STREAMS_SLIDE, seconds: 180 }, // M3UPT live-stream matrix
-  { slide: XTREAM_SLIDE, seconds: 180 }, // Xtream live TV and EPG
+  { slide: STREAMS_SLIDE, seconds: 30 }, // M3UPT live-stream matrix
+  { slide: XTREAM_SLIDE, seconds: 30 }, // Xtream live TV and EPG
 ];
 
 function slideNameToIndex(name: string): number {
