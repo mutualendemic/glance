@@ -62,6 +62,7 @@ type CarouselConfig struct {
 	IntervalSeconds    int                    `json:"intervalSeconds"`
 	ManualPauseSeconds int                    `json:"manualPauseSeconds"`
 	Schedule           []CarouselScheduleStep `json:"schedule,omitempty"`
+	SectionOrder       []string               `json:"sectionOrder,omitempty"`
 }
 
 type HolidayThemeConfig struct {
@@ -76,8 +77,65 @@ type PhotosConfig struct {
 }
 
 type CalendarConfig struct {
-	TripCountdownDays    int `json:"tripCountdownDays"`
-	HolidayCountdownDays int `json:"holidayCountdownDays"`
+	Countries            []string `json:"countries,omitempty"`
+	Country              string   `json:"country,omitempty"` // Legacy single-country setting
+	TripCountdownDays    int      `json:"tripCountdownDays"`
+	HolidayCountdownDays int      `json:"holidayCountdownDays"`
+}
+
+var supportedCalendarCountries = map[string]bool{
+	"PT": true, "US": true, "GB": true, "ES": true, "FR": true, "DE": true, "IT": true,
+	"NL": true, "IE": true, "CA": true, "AU": true, "BR": true, "JP": true, "IN": true, "CN": true,
+	"MX": true, "NZ": true, "ZA": true, "CH": true, "BE": true, "AT": true, "DK": true,
+	"SE": true, "NO": true, "FI": true, "PL": true, "GR": true, "TR": true, "UA": true,
+}
+
+func IsSupportedCalendarCountry(country string) bool {
+	return supportedCalendarCountries[strings.ToUpper(strings.TrimSpace(country))]
+}
+
+var defaultDashboardSectionOrder = []string{"weather", "stocks", "calendar", "world", "news", "photos", "streams", "xtream"}
+
+func IsSupportedDashboardSection(section string) bool {
+	switch strings.ToLower(strings.TrimSpace(section)) {
+	case "weather", "stocks", "calendar", "world", "news", "photos", "streams", "xtream":
+		return true
+	default:
+		return false
+	}
+}
+
+func NormalizeDashboardSectionOrder(order []string) []string {
+	seen := make(map[string]bool, len(order))
+	result := make([]string, 0, len(defaultDashboardSectionOrder))
+	for _, section := range order {
+		section = strings.ToLower(strings.TrimSpace(section))
+		if !IsSupportedDashboardSection(section) || seen[section] {
+			continue
+		}
+		seen[section] = true
+		result = append(result, section)
+	}
+	for _, section := range defaultDashboardSectionOrder {
+		if !seen[section] {
+			result = append(result, section)
+		}
+	}
+	return result
+}
+
+func NormalizeCalendarCountries(countries []string) []string {
+	seen := make(map[string]bool, len(countries))
+	result := make([]string, 0, len(countries))
+	for _, country := range countries {
+		country = strings.ToUpper(strings.TrimSpace(country))
+		if country == "" || !IsSupportedCalendarCountry(country) || seen[country] {
+			continue
+		}
+		seen[country] = true
+		result = append(result, country)
+	}
+	return result
 }
 
 type FXPairConfig struct {
@@ -189,6 +247,9 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		cfg.Carousel.ManualPauseSeconds = 300
 	}
 	cfg.Carousel.Schedule = normalizeCarouselSchedule(cfg.Carousel.Schedule, cfg.Carousel.IntervalSeconds)
+	if len(cfg.Carousel.SectionOrder) > 0 {
+		cfg.Carousel.SectionOrder = NormalizeDashboardSectionOrder(cfg.Carousel.SectionOrder)
+	}
 	if cfg.Photos.SlideIntervalSeconds < 3 {
 		cfg.Photos.SlideIntervalSeconds = 15
 	}
@@ -223,6 +284,15 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 	if cfg.NightMode.DimOpacity <= 0 || cfg.NightMode.DimOpacity > 0.9 {
 		cfg.NightMode.DimOpacity = 0.55
 	}
+	countries := cfg.Calendar.Countries
+	if len(countries) == 0 && strings.TrimSpace(cfg.Calendar.Country) != "" {
+		countries = []string{cfg.Calendar.Country}
+	}
+	cfg.Calendar.Countries = NormalizeCalendarCountries(countries)
+	if len(cfg.Calendar.Countries) == 0 {
+		cfg.Calendar.Countries = []string{"PT"}
+	}
+	cfg.Calendar.Country = cfg.Calendar.Countries[0]
 	if cfg.Calendar.TripCountdownDays <= 0 {
 		cfg.Calendar.TripCountdownDays = 90
 	}

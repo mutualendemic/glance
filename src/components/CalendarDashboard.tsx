@@ -8,14 +8,10 @@ import {
   formatEventTimeRange,
   formatRelativeDayLabel,
   formatTripCountdown,
-  getChineseLunarDate,
-  getNextUpcomingHoliday,
   getTodayParts,
-  getUSHolidaysForYear,
   parseDateKey,
   toDateKey,
 } from '../utils/calendar';
-import type { USHolidayInfo } from '../utils/calendar';
 import {
   MONTHS_LONG as MONTHS_FULL,
   MONTHS_SHORT,
@@ -27,7 +23,7 @@ type MonthModel = {
   year: number;
   month: number;
   weekRows: ReturnType<typeof buildMonthGridMonday>[];
-  holidaysByDate: { [dateKey: string]: USHolidayInfo };
+  holidaysByDate: { [dateKey: string]: { isDayOff: boolean; title: string } };
   eventsByDate: { [dateKey: string]: CalendarEvent[] };
 };
 
@@ -66,8 +62,16 @@ class MonthPanel extends Component<MonthPanelProps> {
                     var cellEvents = model.eventsByDate[cell.dateKey] || [];
                     var holidayInfo = model.holidaysByDate[cell.dateKey];
                     var isDayOff = Boolean(holidayInfo && holidayInfo.isDayOff);
-                    var lunar = getChineseLunarDate(cell.year, cell.month, cell.day);
-                    var visibleChips = cellEvents.slice(0, 2);
+                    var visibleChips: CalendarEvent[] = [];
+                    for (var holidayIdx = 0; holidayIdx < cellEvents.length; holidayIdx++) {
+                      if (cellEvents[holidayIdx].isHoliday) {
+                        visibleChips.push(cellEvents[holidayIdx]);
+                        break;
+                      }
+                    }
+                    for (var eventIdx = 0; eventIdx < cellEvents.length && visibleChips.length < 2; eventIdx++) {
+                      if (visibleChips.indexOf(cellEvents[eventIdx]) < 0) visibleChips.push(cellEvents[eventIdx]);
+                    }
                     var extraCount = cellEvents.length - visibleChips.length;
 
                     var cellClass = 'cal-cell';
@@ -104,19 +108,6 @@ class MonthPanel extends Component<MonthPanelProps> {
                           >
                             {cell.day}
                           </span>
-                          {lunar ? (
-                            <span
-                              class={
-                                lunar.isFestival
-                                  ? 'cal-lunar-tag cal-lunar-fest'
-                                  : lunar.isSolarTerm
-                                    ? 'cal-lunar-tag cal-lunar-term'
-                                    : 'cal-lunar-tag'
-                              }
-                            >
-                              {lunar.label}
-                            </span>
-                          ) : null}
                         </div>
 
                         <div class="cal-cell-events">
@@ -183,6 +174,7 @@ interface CalendarDashboardProps {
   preload?: boolean;
   nowMs: number;
   timeFormat: TimeFormat;
+  holidayCountries?: string[];
   tripCountdownDays?: number;
   holidayCountdownDays?: number;
   idleResetSeconds?: number;
@@ -230,6 +222,9 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
   var setSlideDir = _slideDirState[1];
 
   var monthCacheRef = useRef<{ [ym: string]: CalendarResponse }>({});
+  var calendarCountriesKey = (props.holidayCountries && props.holidayCountries.length > 0 ? props.holidayCountries : ['PT'])
+    .map(function (country) { return country.toUpperCase(); }).join(',');
+  var calendarCountriesRef = useRef<string>(calendarCountriesKey);
   var reqSeqRef = useRef<number>(0);
   var pollTimerRef = useRef<number | null>(null);
   var hasPreloadedRef = useRef<boolean>(false);
@@ -338,6 +333,15 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
       });
   }
 
+  useEffect(function () {
+    if (calendarCountriesRef.current === calendarCountriesKey) return;
+    calendarCountriesRef.current = calendarCountriesKey;
+    reqSeqRef.current += 1;
+    monthCacheRef.current = {};
+    lastFetchMsRef.current = {};
+    setData(null);
+  }, [calendarCountriesKey]);
+
   // Quietly preload current month once after boot while inactive so first rotation is instant
   useEffect(
     function () {
@@ -393,12 +397,13 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
         }
       };
     },
-    [props.isActive, viewYear, viewMonth]
+    [props.isActive, viewYear, viewMonth, calendarCountriesKey]
   );
 
   // Quietly prefetch the neighbouring months so a dragged-in month already shows its events
   function prefetchMonth(year: number, month: number) {
     if (year < 1900 || year > 2100) return;
+    var requestCountries = calendarCountriesRef.current;
     var ymKey = String(year) + '-' + String(month);
     var last = lastFetchMsRef.current[ymKey] || 0;
     if (monthCacheRef.current[ymKey] && Date.now() - last < 5 * 60 * 1000) return;
@@ -410,7 +415,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
         return resp.ok ? resp.json() : null;
       })
       .then(function (json: CalendarResponse | null) {
-        if (!json) return;
+        if (!json || requestCountries !== calendarCountriesRef.current) return;
         monthCacheRef.current[ymKey] = json;
         // Never re-render mid-gesture: that would stall the drag on the A7
         if (dragRef.current || isAnimatingRef.current) {
@@ -439,7 +444,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
         window.clearTimeout(id);
       };
     },
-    [props.isActive, viewYear, viewMonth]
+    [props.isActive, viewYear, viewMonth, calendarCountriesKey]
   );
 
   // After the viewed month changes, re-center the strip on the (new) middle
@@ -753,42 +758,8 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
       gridCells.slice(35, 42),
     ];
 
-    // Built-in US holidays across years spanned by the grid (handles Dec/Jan overlap)
-    var holidaysByDate: { [dateKey: string]: USHolidayInfo } = {};
-    var yearsInGrid: { [y: number]: boolean } = {};
-    for (var c = 0; c < gridCells.length; c++) {
-      yearsInGrid[gridCells[c].year] = true;
-    }
-    var yearKeys = Object.keys(yearsInGrid);
-    for (var yk = 0; yk < yearKeys.length; yk++) {
-      var hMap = getUSHolidaysForYear(parseInt(yearKeys[yk], 10));
-      var hDates = Object.keys(hMap);
-      for (var hd = 0; hd < hDates.length; hd++) {
-        holidaysByDate[hDates[hd]] = hMap[hDates[hd]];
-      }
-    }
-
-    // Index fetched events + US holidays by dateKey
+    var holidaysByDate: { [dateKey: string]: { isDayOff: boolean; title: string } } = {};
     var eventsByDate: { [dateKey: string]: CalendarEvent[] } = {};
-    var allHolidayKeys = Object.keys(holidaysByDate);
-    for (var hk = 0; hk < allHolidayKeys.length; hk++) {
-      var hDate = allHolidayKeys[hk];
-      var hInfo = holidaysByDate[hDate];
-      eventsByDate[hDate] = [
-        {
-          id: 'us-holiday-' + hDate,
-          calendarId: 'us-holidays',
-          calendarName: hInfo.isDayOff ? 'US Holiday' : 'Observance',
-          color: '#fbbf24',
-          title: hInfo.title,
-          date: hDate,
-          allDay: true,
-          startMs: 0,
-          endMs: 0,
-          isHoliday: true,
-        },
-      ];
-    }
     var fetchedEvents = monthData && monthData.events ? monthData.events : [];
     for (var fe = 0; fe < fetchedEvents.length; fe++) {
       var fev = fetchedEvents[fe];
@@ -799,6 +770,9 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
         eventsByDate[fev.date] = [];
       }
       eventsByDate[fev.date].push(fev);
+      if (fev.isHoliday) {
+        holidaysByDate[fev.date] = { title: fev.title, isDayOff: fev.isDayOff !== false };
+      }
     }
     return { year: year, month: month, weekRows: weekRows, holidaysByDate: holidaysByDate, eventsByDate: eventsByDate };
   }
@@ -820,7 +794,6 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
   var selDateObj = new Date(selParts.year, selParts.month - 1, selParts.day);
   var selWeekday = WEEKDAYS_FULL[selDateObj.getDay()];
   var selRelative = formatRelativeDayLabel(selectedDateKey, today.dateKey);
-  var selLunar = getChineseLunarDate(selParts.year, selParts.month, selParts.day);
   var selEvents = eventsByDate[selectedDateKey] || [];
 
   var selAllDay: CalendarEvent[] = [];
@@ -900,23 +873,26 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
   }
   var nextTripInfo = nextTrip ? formatTripCountdown(nextTrip, today.dateKey) : null;
 
-  // Fallback to next upcoming US federal holiday within holidayMaxDays when no trip is scheduled (trip takes priority)
-  var nextHoliday = !nextTrip ? getNextUpcomingHoliday(today.dateKey, holidayMaxDays) : null;
+  // Fallback to the selected country's next public holiday when no trip is scheduled.
+  var nextHoliday: CalendarEvent | null = null;
+  if (!nextTrip && data && data.events) {
+    var holidayEvents = data.events.filter(function (event) {
+      return event.isHoliday === true && !hiddenCals[event.calendarId] && event.date >= today.dateKey && diffDateKeys(today.dateKey, event.date) <= holidayMaxDays;
+    }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+    nextHoliday = holidayEvents.length > 0 ? holidayEvents[0] : null;
+  }
   var nextHolidayInfo = nextHoliday
-    ? formatTripCountdown(
-        {
-          id: 'holiday-' + nextHoliday.dateKey,
-          calendarId: 'us-holidays',
-          calendarName: 'US Holiday',
-          color: '#f59e0b',
-          title: nextHoliday.title,
-          displayName: nextHoliday.title,
-          startDate: nextHoliday.dateKey,
-          endDate: nextHoliday.dateKey,
-          days: 1,
-        },
-        today.dateKey
-      )
+    ? formatTripCountdown({
+        id: nextHoliday.id,
+        calendarId: nextHoliday.calendarId,
+        calendarName: nextHoliday.calendarName,
+        color: nextHoliday.color,
+        title: nextHoliday.title,
+        displayName: nextHoliday.title,
+        startDate: nextHoliday.date,
+        endDate: nextHoliday.date,
+        days: 1,
+      }, today.dateKey)
     : null;
 
   return (
@@ -1136,9 +1112,9 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                       : 'cal-trip-pill cal-trip-pill-holiday'
                 }
                 onClick={function () {
-                  if (nextHoliday) jumpToDateKey(nextHoliday.dateKey);
+                  if (nextHoliday) jumpToDateKey(nextHoliday.date);
                 }}
-                title={nextHoliday.title + ' (' + nextHoliday.dateKey + ')'}
+                title={nextHoliday.title + ' (' + nextHoliday.date + ')'}
               >
                 <svg
                   width="13"
@@ -1166,6 +1142,10 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
             ) : null}
           </div>
         </header>
+
+        {data && data.warnings && data.warnings.some(function (warning) { return /public holidays:/i.test(warning); }) ? (
+          <div class="cal-holiday-warning" role="status">Public holiday data is temporarily unavailable. Check your connection and retry.</div>
+        ) : null}
 
         {/* Main Split Body: Left Month Grid (~60%) + Right Selected Day Agenda & Calendar Toggles (~40%) */}
         <div class="cal-body">
@@ -1246,19 +1226,6 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                 </div>
 
                 <div class="cal-day-sub-row">
-                  {selLunar ? (
-                    <span
-                      class={
-                        selLunar.isFestival
-                          ? 'cal-day-lunar cal-lunar-fest'
-                          : selLunar.isSolarTerm
-                            ? 'cal-day-lunar cal-lunar-term'
-                            : 'cal-day-lunar'
-                      }
-                    >
-                      {selLunar.fullLabel}
-                    </span>
-                  ) : null}
                   <span class="cal-day-count">
                     {selEvents.length === 0
                       ? 'No events'
@@ -1355,11 +1322,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                 {selAllDay.length === 0 && selTimed.length === 0 ? (
                   <div class="cal-empty-day">
                     <div class="cal-empty-title">Clear day</div>
-                    <div class="cal-empty-sub">
-                      {!isConfigured
-                        ? 'Set CALENDAR_ICS_URLS in Vercel Env Vars (or .env.local) to sync your private calendar.'
-                        : 'No events scheduled'}
-                    </div>
+                    <div class="cal-empty-sub">No events scheduled</div>
                   </div>
                 ) : null}
               </div>

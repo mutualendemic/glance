@@ -19,14 +19,16 @@ func TestApplyUserSettingsKeepsStaticDefaultsAndOverridesEditableValues(t *testi
 	baseNightMode := base.NightMode
 	disabled := false
 	custom := userdata.Settings{
-		Units:      "F",
-		TimeFormat: "12h",
-		Cities:     []config.CityConfig{{ID: "home", Name: "Home", Lat: 10, Lon: 20, Timezone: "UTC"}},
-		Stocks:     config.StocksConfig{DefaultRange: "1m", Symbols: []config.StockSymbolConfig{{Symbol: "AAPL", Label: "Apple", Name: "Apple Inc.", Format: "currency"}}},
-		Slides:     config.SlidesConfig{Stocks: &disabled, Photos: &disabled},
+		SectionOrder:      []string{"news", "weather", "stocks", "calendar", "world", "photos", "streams", "xtream"},
+		CalendarCountries: []string{"PT", "US"},
+		Units:             "F",
+		TimeFormat:        "12h",
+		Cities:            []config.CityConfig{{ID: "home", Name: "Home", Lat: 10, Lon: 20, Timezone: "UTC"}},
+		Stocks:            config.StocksConfig{DefaultRange: "1m", Symbols: []config.StockSymbolConfig{{Symbol: "AAPL", Label: "Apple", Name: "Apple Inc.", Format: "currency"}}},
+		Slides:            config.SlidesConfig{Stocks: &disabled, Photos: &disabled},
 	}
 	got := applyUserSettings(base, custom)
-	if got.Units != "F" || got.TimeFormat != "12h" || !reflect.DeepEqual(got.Cities, custom.Cities) || !reflect.DeepEqual(got.Stocks, custom.Stocks) {
+	if got.Units != "F" || got.TimeFormat != "12h" || !reflect.DeepEqual(got.Calendar.Countries, []string{"PT", "US"}) || !reflect.DeepEqual(got.Carousel.SectionOrder, custom.SectionOrder) || !reflect.DeepEqual(got.Cities, custom.Cities) || !reflect.DeepEqual(got.Stocks, custom.Stocks) {
 		t.Fatalf("user config values were not applied: %+v", got)
 	}
 	if got.NightMode != baseNightMode || got.Carousel.AutoRotate != base.Carousel.AutoRotate {
@@ -34,6 +36,29 @@ func TestApplyUserSettingsKeepsStaticDefaultsAndOverridesEditableValues(t *testi
 	}
 	if got.Slides.Stocks == nil || *got.Slides.Stocks || got.Slides.Photos == nil || *got.Slides.Photos || got.Slides.Weather == nil || !*got.Slides.Weather {
 		t.Fatal("section overrides should apply while unspecified sections keep static defaults")
+	}
+}
+
+func TestCalendarCountriesOverrideStaticDefaultAndRejectUnsupportedCodes(t *testing.T) {
+	base, _, _, err := config.LoadNormalizedConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base = applyUserSettings(base, userdata.Settings{CalendarCountries: []string{"pt", "us"}})
+	if base.Calendar.Country != "PT" || !reflect.DeepEqual(base.Calendar.Countries, []string{"PT", "US"}) {
+		t.Fatalf("expected selected countries to override the static default, got %+v", base.Calendar.Countries)
+	}
+	settings := userdata.Settings{
+		Units: "C", TimeFormat: "24h", CalendarCountries: []string{"PT", "XX"},
+		Cities: []config.CityConfig{{ID: "home", Name: "Home", Lat: 0, Lon: 0, Timezone: "UTC"}},
+	}
+	if err := validateUserSettings(settings); err == nil {
+		t.Fatal("expected unsupported public-holiday country to be rejected")
+	}
+	settings.CalendarCountries = []string{"PT"}
+	settings.SectionOrder = []string{"weather", "weather", "calendar", "world", "news", "photos", "streams", "xtream"}
+	if err := validateUserSettings(settings); err == nil {
+		t.Fatal("expected duplicate dashboard section order to be rejected")
 	}
 }
 

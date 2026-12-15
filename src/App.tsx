@@ -62,6 +62,8 @@ interface ResolvedRotationStep {
   seconds: number;
 }
 
+var DEFAULT_SECTION_ORDER: number[] = [0, 1, 2, 3, NEWS_SLIDE, PHOTOS_SLIDE, STREAMS_SLIDE, XTREAM_SLIDE];
+
 var DEFAULT_ROTATION_SCHEDULE: ResolvedRotationStep[] = [
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
   { slide: 0, seconds: 15 }, // weather
@@ -125,10 +127,33 @@ function resolveEnabledSlides(
   return map;
 }
 
+function resolveSectionOrder(rawOrder: string[] | undefined): number[] {
+  var order: number[] = [];
+  if (rawOrder) {
+    for (var i = 0; i < rawOrder.length; i++) {
+      var slide = slideNameToIndex(rawOrder[i]);
+      if (slide >= 0 && order.indexOf(slide) < 0) order.push(slide);
+    }
+  }
+  for (var j = 0; j < DEFAULT_SECTION_ORDER.length; j++) {
+    if (order.indexOf(DEFAULT_SECTION_ORDER[j]) < 0) order.push(DEFAULT_SECTION_ORDER[j]);
+  }
+  return order;
+}
+
+function isDefaultSectionOrder(order: number[]): boolean {
+  if (order.length !== DEFAULT_SECTION_ORDER.length) return false;
+  for (var i = 0; i < order.length; i++) {
+    if (order[i] !== DEFAULT_SECTION_ORDER[i]) return false;
+  }
+  return true;
+}
+
 function resolveRotationSchedule(
   rawSchedule: CarouselScheduleStep[] | undefined,
   fallbackSeconds: number,
-  enabledSlides: { [idx: number]: boolean }
+  enabledSlides: { [idx: number]: boolean },
+  sectionOrder: number[]
 ): ResolvedRotationStep[] {
   var base: ResolvedRotationStep[] = [];
   if (!rawSchedule || rawSchedule.length === 0) {
@@ -147,6 +172,47 @@ function resolveRotationSchedule(
     }
     if (base.length === 0) {
       base = DEFAULT_ROTATION_SCHEDULE;
+    }
+  }
+
+  if (!isDefaultSectionOrder(sectionOrder)) {
+    var weights: number[] = [];
+    var secondsBySlide: number[] = [];
+    for (var wi = 0; wi < TOTAL_SLIDES; wi++) {
+      weights[wi] = 0;
+      secondsBySlide[wi] = fallbackSeconds;
+    }
+    for (var bi = 0; bi < base.length; bi++) {
+      weights[base[bi].slide] += 1;
+      secondsBySlide[base[bi].slide] = base[bi].seconds;
+    }
+    var totalWeight = 0;
+    for (var oi = 0; oi < sectionOrder.length; oi++) {
+      var orderedSlide = sectionOrder[oi];
+      if (enabledSlides[orderedSlide]) totalWeight += weights[orderedSlide];
+    }
+    if (totalWeight > 0) {
+      var currentWeights: number[] = [];
+      for (var cw = 0; cw < TOTAL_SLIDES; cw++) currentWeights[cw] = 0;
+      var orderedSchedule: ResolvedRotationStep[] = [];
+      for (var slot = 0; slot < totalWeight; slot++) {
+        var selectedSlide = -1;
+        var highestWeight = -Infinity;
+        for (var pick = 0; pick < sectionOrder.length; pick++) {
+          var candidate = sectionOrder[pick];
+          if (!enabledSlides[candidate] || weights[candidate] === 0) continue;
+          currentWeights[candidate] += weights[candidate];
+          if (currentWeights[candidate] > highestWeight) {
+            highestWeight = currentWeights[candidate];
+            selectedSlide = candidate;
+          }
+        }
+        if (selectedSlide >= 0) {
+          currentWeights[selectedSlide] -= totalWeight;
+          orderedSchedule.push({ slide: selectedSlide, seconds: secondsBySlide[selectedSlide] });
+        }
+      }
+      if (orderedSchedule.length > 0) return orderedSchedule;
     }
   }
 
@@ -377,7 +443,7 @@ function clearCachedDashboardData(): void {
 }
 
 export function App() {
-  var _authState = useState<'checking' | 'locked' | 'unlocked'>('checking');
+  var _authState = useState<'checking' | 'locked' | 'unlocked' | 'guest'>('checking');
   var authState = _authState[0];
   var setAuthState = _authState[1];
 
@@ -409,6 +475,7 @@ export function App() {
       })
       .then(function (json: {
         authenticated?: boolean;
+        anonymousAccess?: boolean;
         required?: boolean;
         misconfigured?: boolean;
         googleEnabled?: boolean;
@@ -432,7 +499,7 @@ export function App() {
         removeStorageKeys([AUTH_ACCOUNT_STORAGE_KEY]);
         setIsMisconfigured(Boolean(json && json.misconfigured));
         setAuthInitError(null);
-        setAuthState('locked');
+        setAuthState(json && json.anonymousAccess && !json.misconfigured ? 'guest' : 'locked');
       })
       .catch(function () {
         if (cancelled) return;
@@ -469,6 +536,7 @@ export function App() {
   );
 
   function handleUnauthorized() {
+    if (authState === 'guest') return;
     clearCachedDashboardData();
     removeStorageKeys([AUTH_ACCOUNT_STORAGE_KEY]);
     setAuthState('locked');
@@ -494,12 +562,19 @@ export function App() {
     );
   }
 
-  return <DashboardShell onUnauthorized={handleUnauthorized} allowSettings={googleAuthEnabled} />;
+  return <DashboardShell
+    onUnauthorized={handleUnauthorized}
+    allowSettings={authState === 'unlocked' && googleAuthEnabled}
+    showGoogleLogin={authState === 'guest' && googleAuthEnabled}
+    isAnonymous={authState === 'guest'}
+  />;
 }
 
 interface DashboardShellProps {
   onUnauthorized: () => void;
   allowSettings: boolean;
+  showGoogleLogin: boolean;
+  isAnonymous: boolean;
 }
 
 function DashboardShell(props: DashboardShellProps) {
@@ -651,6 +726,7 @@ function DashboardShell(props: DashboardShellProps) {
   var lastPauseBumpMsRef = useRef<number>(0);
   var lastActivityTickMsRef = useRef<number>(0);
   var scheduleIdxRef = useRef<number>(0);
+  var enabledSlideListRef = useRef<number[]>([]);
 
   // Entrance transition trigger & quiet background preload of inactive slides after boot settles
   useEffect(function () {
@@ -816,12 +892,16 @@ function DashboardShell(props: DashboardShellProps) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
         setCarouselHold(false);
         setActiveSlide(function (prev) {
-          return prev < TOTAL_SLIDES - 1 ? prev + 1 : prev;
+          var order = enabledSlideListRef.current;
+          var index = order.indexOf(prev);
+          return index >= 0 && index < order.length - 1 ? order[index + 1] : prev;
         });
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
         setCarouselHold(false);
         setActiveSlide(function (prev) {
-          return prev > 0 ? prev - 1 : prev;
+          var order = enabledSlideListRef.current;
+          var index = order.indexOf(prev);
+          return index > 0 ? order[index - 1] : prev;
         });
       }
     }
@@ -997,12 +1077,12 @@ function DashboardShell(props: DashboardShellProps) {
   var enabledSlides = resolveEnabledSlides(
     data && data.config ? data.config.slides : undefined
   );
+  var sectionOrder = resolveSectionOrder(carouselCfg ? carouselCfg.sectionOrder : undefined);
   var enabledSlideList: number[] = [];
-  for (var es = 0; es < TOTAL_SLIDES; es++) {
-    if (enabledSlides[es]) {
-      enabledSlideList.push(es);
-    }
+  for (var es = 0; es < sectionOrder.length; es++) {
+    if (enabledSlides[sectionOrder[es]]) enabledSlideList.push(sectionOrder[es]);
   }
+  enabledSlideListRef.current = enabledSlideList;
   var enabledSlidesKey = enabledSlideList.join(',');
 
   // If the current (or restored) activeSlide was disabled in config, snap to the first enabled slide
@@ -1018,7 +1098,8 @@ function DashboardShell(props: DashboardShellProps) {
   var rotationSchedule = resolveRotationSchedule(
     carouselCfg ? carouselCfg.schedule : undefined,
     rotateIntervalSec,
-    enabledSlides
+    enabledSlides,
+    sectionOrder
   );
   var scheduleKeyParts: string[] = [];
   for (var sk = 0; sk < rotationSchedule.length; sk++) {
@@ -1607,6 +1688,9 @@ function DashboardShell(props: DashboardShellProps) {
             preload={preloadReady && !ambientVisible}
             nowMs={nowMs}
             timeFormat={timeFormat}
+            holidayCountries={data && data.config && data.config.calendar
+              ? data.config.calendar.countries || (data.config.calendar.country ? [data.config.calendar.country] : ['PT'])
+              : ['PT']}
             tripCountdownDays={
               data && data.config && data.config.calendar
                 ? data.config.calendar.tripCountdownDays
@@ -1731,6 +1815,7 @@ function DashboardShell(props: DashboardShellProps) {
               ? 'Weather (auto-rotate paused)'
               : 'Weather dashboard'
           }
+          style={{ order: sectionOrder.indexOf(0) }}
           aria-label="Weather dashboard"
           aria-current={activeSlide === 0 ? 'page' : undefined}
         >
@@ -1773,6 +1858,7 @@ function DashboardShell(props: DashboardShellProps) {
               ? 'Stocks (auto-rotate paused)'
               : 'Stocks dashboard'
           }
+          style={{ order: sectionOrder.indexOf(1) }}
           aria-label="Stocks dashboard"
           aria-current={activeSlide === 1 ? 'page' : undefined}
         >
@@ -1812,6 +1898,7 @@ function DashboardShell(props: DashboardShellProps) {
               ? 'Calendar (auto-rotate paused)'
               : 'Calendar dashboard'
           }
+          style={{ order: sectionOrder.indexOf(2) }}
           aria-label="Calendar dashboard"
           aria-current={activeSlide === 2 ? 'page' : undefined}
         >
@@ -1853,6 +1940,7 @@ function DashboardShell(props: DashboardShellProps) {
               ? 'World Map (auto-rotate paused)'
               : 'World Map dashboard'
           }
+          style={{ order: sectionOrder.indexOf(3) }}
           aria-label="World Map dashboard"
           aria-current={activeSlide === 3 ? 'page' : undefined}
         >
@@ -1894,6 +1982,7 @@ function DashboardShell(props: DashboardShellProps) {
               ? 'Headlines (auto-rotate paused)'
               : 'Headlines dashboard'
           }
+          style={{ order: sectionOrder.indexOf(NEWS_SLIDE) }}
           aria-label="Headlines dashboard"
           aria-current={activeSlide === NEWS_SLIDE ? 'page' : undefined}
         >
@@ -1934,6 +2023,7 @@ function DashboardShell(props: DashboardShellProps) {
               ? 'Photos (auto-rotate paused)'
               : 'Photos dashboard'
           }
+          style={{ order: sectionOrder.indexOf(PHOTOS_SLIDE) }}
           aria-label="Photos dashboard"
           aria-current={activeSlide === PHOTOS_SLIDE ? 'page' : undefined}
         >
@@ -1974,6 +2064,7 @@ function DashboardShell(props: DashboardShellProps) {
               ? 'Live streams (auto-rotate paused)'
               : 'Live streams dashboard'
           }
+          style={{ order: sectionOrder.indexOf(STREAMS_SLIDE) }}
           aria-label="Live streams dashboard"
           aria-current={activeSlide === STREAMS_SLIDE ? 'page' : undefined}
         >
@@ -2007,6 +2098,7 @@ function DashboardShell(props: DashboardShellProps) {
           }
           onClick={function () { handleManualSlideSelect(XTREAM_SLIDE); }}
           title={activeSlide === XTREAM_SLIDE && isRotatePaused ? 'Xtream live TV and EPG (auto-rotate paused)' : 'Xtream live TV and EPG'}
+          style={{ order: sectionOrder.indexOf(XTREAM_SLIDE) }}
           aria-label="Xtream live TV and EPG"
           aria-current={activeSlide === XTREAM_SLIDE ? 'page' : undefined}
         >
@@ -2018,8 +2110,8 @@ function DashboardShell(props: DashboardShellProps) {
         ) : null}
         {props.allowSettings ? (
           <>
-            <div class="rail-separator" aria-hidden="true" />
-            <button type="button" class="rail-btn" onClick={function () { setSettingsOpen(true); }} title="Account and dashboard settings" aria-label="Account and dashboard settings">
+            <div class="rail-separator" style={{ order: 100 }} aria-hidden="true" />
+            <button type="button" class="rail-btn" style={{ order: 101 }} onClick={function () { setSettingsOpen(true); }} title="Account and dashboard settings" aria-label="Account and dashboard settings">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ctrl-svg" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.6 2.77-.08-.02a1.7 1.7 0 0 0-1.77.34l-.06.06h-3.2l-.02-.08a1.7 1.7 0 0 0-1.22-1.22l-.08-.02-1.6-2.77.06-.06A1.7 1.7 0 0 0 10.6 14l-.08-.04v-3.2l.08-.02a1.7 1.7 0 0 0 1.22-1.22l.02-.08h3.2l.06.06a1.7 1.7 0 0 0 1.77.34l.08-.02 1.6 2.77-.06.06A1.7 1.7 0 0 0 19.4 15z" transform="translate(-2 -2)" />
@@ -2029,9 +2121,10 @@ function DashboardShell(props: DashboardShellProps) {
         ) : null}
         {autoRotate ? (
         <>
-          <div class="rail-separator" aria-hidden="true" />
+          <div class="rail-separator" style={{ order: 102 }} aria-hidden="true" />
           <button
             type="button"
+            style={{ order: 103 }}
             class={carouselHold ? 'rail-btn rail-btn-paused' : 'rail-btn'}
             onClick={toggleCarouselHold}
             title={carouselHold ? 'Resume dashboard auto-rotation' : 'Pause dashboard auto-rotation'}

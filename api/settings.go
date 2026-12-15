@@ -41,6 +41,17 @@ func applyUserSettings(cfg config.DashboardConfig, settings userdata.Settings) c
 	cfg.Cities = settings.Cities
 	cfg.Stocks = settings.Stocks
 	cfg.Slides = mergeSlideSettings(cfg.Slides, settings.Slides)
+	countries := config.NormalizeCalendarCountries(settings.CalendarCountries)
+	if len(countries) == 0 && settings.CalendarCountry != "" {
+		countries = config.NormalizeCalendarCountries([]string{settings.CalendarCountry})
+	}
+	if len(countries) > 0 {
+		cfg.Calendar.Countries = countries
+		cfg.Calendar.Country = countries[0]
+	}
+	if len(settings.SectionOrder) > 0 {
+		cfg.Carousel.SectionOrder = config.NormalizeDashboardSectionOrder(settings.SectionOrder)
+	}
 	return cfg
 }
 
@@ -96,6 +107,19 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 			auth.WriteJSONError(w, http.StatusBadRequest, "invalid settings body")
 			return
 		}
+		for i, country := range settings.CalendarCountries {
+			settings.CalendarCountries[i] = strings.ToUpper(strings.TrimSpace(country))
+		}
+		settings.CalendarCountry = strings.ToUpper(strings.TrimSpace(settings.CalendarCountry))
+		if len(settings.CalendarCountries) == 0 && settings.CalendarCountry != "" {
+			settings.CalendarCountries = []string{settings.CalendarCountry}
+		}
+		if len(settings.CalendarCountries) > 0 {
+			settings.CalendarCountry = settings.CalendarCountries[0]
+		}
+		for i, section := range settings.SectionOrder {
+			settings.SectionOrder[i] = strings.ToLower(strings.TrimSpace(section))
+		}
 		if err := validateUserSettings(settings); err != nil {
 			auth.WriteJSONError(w, http.StatusBadRequest, err.Error())
 			return
@@ -123,6 +147,32 @@ func validateUserSettings(settings userdata.Settings) error {
 	}
 	if settings.TimeFormat != "24h" && settings.TimeFormat != "12h" {
 		return fmt.Errorf("timeFormat must be 24h or 12h")
+	}
+	if len(settings.CalendarCountries) > 30 {
+		return fmt.Errorf("calendarCountries may include at most 30 countries")
+	}
+	seenCalendarCountries := map[string]bool{}
+	for _, country := range settings.CalendarCountries {
+		if !config.IsSupportedCalendarCountry(country) {
+			return fmt.Errorf("calendar country %q is not supported", country)
+		}
+		if seenCalendarCountries[country] {
+			return fmt.Errorf("calendarCountries must not contain duplicates")
+		}
+		seenCalendarCountries[country] = true
+	}
+	if len(settings.CalendarCountries) == 0 && settings.CalendarCountry != "" && !config.IsSupportedCalendarCountry(settings.CalendarCountry) {
+		return fmt.Errorf("calendarCountry is not supported")
+	}
+	if len(settings.SectionOrder) > 0 && len(settings.SectionOrder) != 8 {
+		return fmt.Errorf("sectionOrder must include every dashboard section exactly once")
+	}
+	seenSections := map[string]bool{}
+	for _, section := range settings.SectionOrder {
+		if !config.IsSupportedDashboardSection(section) || seenSections[section] {
+			return fmt.Errorf("sectionOrder must contain valid, unique dashboard sections")
+		}
+		seenSections[section] = true
 	}
 	if len(settings.Cities) == 0 || len(settings.Cities) > 30 {
 		return fmt.Errorf("settings must include between 1 and 30 cities")

@@ -45,6 +45,7 @@ interface CarouselConfig {
   intervalSeconds: number;
   manualPauseSeconds: number;
   schedule?: CarouselScheduleStep[];
+  sectionOrder?: string[];
 }
 
 export interface HolidayThemeConfig {
@@ -59,6 +60,8 @@ interface PhotosConfig {
 }
 
 interface CalendarConfig {
+  countries?: string[];
+  country?: string;
   tripCountdownDays?: number;
   holidayCountdownDays?: number;
 }
@@ -250,6 +253,7 @@ export interface CalendarEvent {
   startTime?: string; // HH:MM
   endTime?: string; // HH:MM
   isHoliday?: boolean;
+  isDayOff?: boolean;
 }
 
 export interface CalendarTrip {

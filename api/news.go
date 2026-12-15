@@ -95,9 +95,10 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !auth.RequireAuth(w, r) {
+	if !auth.RequireDashboardAccess(w, r) {
 		return
 	}
+	isGuest := auth.GoogleOAuthConfigured() && !auth.IsAuthenticated(r)
 
 	cfg, _, _, err := config.LoadNormalizedConfig()
 	if err != nil {
@@ -126,7 +127,7 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 		FetchedAt:  time.Now().UTC().Format(time.RFC3339),
 		Date:       time.Now().In(loadTimezoneSafe(tzName)).Format("2006-01-02"),
 		Configured: len(sources) > 0,
-		TLDR:       geminiAPIKey() != "",
+		TLDR:       geminiAPIKey() != "" && !isGuest,
 		Feeds:      make([]NewsFeed, len(sources)),
 	}
 
@@ -139,7 +140,11 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(i int, src NewsFeedConfig) {
 			defer wg.Done()
-			feed := NewsFeed{Name: src.Name, URL: src.URL, Items: []NewsItem{}}
+			feedURL := src.URL
+			if isGuest {
+				feedURL = ""
+			}
+			feed := NewsFeed{Name: src.Name, URL: feedURL, Items: []NewsItem{}}
 			v, err := cachedNews(src.URL, newsCacheTTL, forceRefresh, func() (interface{}, error) {
 				return fetchNewsFeedWithClient(src.URL, feedClient)
 			})

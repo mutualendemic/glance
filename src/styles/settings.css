@@ -215,6 +215,17 @@
   font-size: 12px;
 }
 
+.settings-inline-fields select.settings-multiselect {
+  height: auto;
+  min-height: 132px;
+  padding: 6px;
+  line-height: 1.5;
+}
+
+.settings-inline-fields select.settings-multiselect option {
+  padding: 3px 6px;
+}
+
 .settings-row input:focus,
 .settings-row select:focus,
 .settings-inline-fields select:focus {
@@ -231,6 +242,12 @@
 
 .settings-enabled input { accent-color: #38bdf8; }
 .settings-toggle-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.settings-section-order-list { display: flex; flex-direction: column; gap: 7px; }
+.settings-section-order-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 32px; align-items: center; gap: 7px; }
+.settings-order-number { color: #64748b; font-size: 11px; font-weight: 700; text-align: center; }
+.settings-order-actions { display: flex; flex-direction: column; gap: 3px; }
+.settings-order-button { width: 30px; height: 26px; padding: 0; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 6px; background: rgba(15, 23, 42, 0.65); color: #dbeafe; font: inherit; line-height: 1; cursor: pointer; }
+.settings-order-button:disabled { opacity: 0.35; cursor: default; }
 .settings-toggle {
   display: grid;
   min-width: 0;

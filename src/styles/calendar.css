@@ -40,6 +40,18 @@
   padding-bottom: max(16px, calc(env(safe-area-inset-bottom) - 4px));
 }
 
+.cal-holiday-warning {
+  flex: 0 0 auto;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  border-radius: 8px;
+  background: rgba(120, 74, 16, 0.25);
+  color: #fde68a;
+  font-size: 11px;
+  text-align: center;
+}
+
 .cal-header {
   position: relative;
   display: flex;

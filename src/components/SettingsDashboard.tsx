@@ -7,7 +7,7 @@ interface SourceSetting { id: string; name: string; enabled: boolean; configured
 interface XtreamSetting { id: string; name: string; enabled: boolean; configured: boolean; baseUrl: string; username: string; password: string; categoriesConfigured?: boolean; categoryIds?: string[]; }
 interface SlideSettings { weather: boolean; stocks: boolean; calendar: boolean; world: boolean; news: boolean; photos: boolean; streams: boolean; xtream: boolean; }
 interface SettingsForm {
-  units: 'C' | 'F'; timeFormat: '12h' | '24h'; cities: CitySetting[];
+  units: 'C' | 'F'; timeFormat: '12h' | '24h'; calendarCountries: string[]; sectionOrder: SectionKey[]; cities: CitySetting[];
   stocks: { defaultRange: string; symbols: StockSetting[] };
   slides: SlideSettings;
   feeds: SourceSetting[]; m3uSources: SourceSetting[]; xtreamSources: XtreamSetting[];
@@ -26,6 +26,18 @@ const SECTION_OPTIONS: Array<{ key: SectionKey; label: string; description: stri
   { key: 'streams', label: 'Live streams', description: 'Channels from your M3U playlists.' },
   { key: 'xtream', label: 'Xtream', description: 'Live TV and EPG from your providers.' },
 ];
+const CALENDAR_COUNTRIES = [
+  { code: 'PT', name: 'Portugal' }, { code: 'US', name: 'United States' }, { code: 'GB', name: 'United Kingdom' },
+  { code: 'ES', name: 'Spain' }, { code: 'FR', name: 'France' }, { code: 'DE', name: 'Germany' },
+  { code: 'IT', name: 'Italy' }, { code: 'NL', name: 'Netherlands' }, { code: 'IE', name: 'Ireland' },
+  { code: 'CA', name: 'Canada' }, { code: 'AU', name: 'Australia' }, { code: 'BR', name: 'Brazil' },
+  { code: 'JP', name: 'Japan' }, { code: 'IN', name: 'India' }, { code: 'CN', name: 'China' }, { code: 'MX', name: 'Mexico' },
+  { code: 'NZ', name: 'New Zealand' }, { code: 'ZA', name: 'South Africa' }, { code: 'CH', name: 'Switzerland' },
+  { code: 'BE', name: 'Belgium' }, { code: 'AT', name: 'Austria' }, { code: 'DK', name: 'Denmark' },
+  { code: 'SE', name: 'Sweden' }, { code: 'NO', name: 'Norway' }, { code: 'FI', name: 'Finland' },
+  { code: 'PL', name: 'Poland' }, { code: 'GR', name: 'Greece' }, { code: 'TR', name: 'Türkiye' },
+  { code: 'UA', name: 'Ukraine' },
+];
 const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; section?: SectionKey }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'appearance', label: 'Preferences' },
@@ -43,9 +55,24 @@ function makeId(prefix: string): string {
   return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
+function normalizeSectionOrder(raw: unknown): SectionKey[] {
+  var order: SectionKey[] = [];
+  if (Array.isArray(raw)) {
+    raw.forEach(function (value) {
+      if (SECTION_OPTIONS.some(function (section) { return section.key === value; }) && order.indexOf(value as SectionKey) < 0) {
+        order.push(value as SectionKey);
+      }
+    });
+  }
+  SECTION_OPTIONS.forEach(function (section) {
+    if (order.indexOf(section.key) < 0) order.push(section.key);
+  });
+  return order;
+}
+
 function blankSettings(): SettingsForm {
   return {
-    units: 'C', timeFormat: '24h', cities: [], stocks: { defaultRange: '1d', symbols: [] },
+    units: 'C', timeFormat: '24h', calendarCountries: ['PT'], sectionOrder: SECTION_OPTIONS.map(function (section) { return section.key; }), cities: [], stocks: { defaultRange: '1d', symbols: [] },
     slides: { weather: true, stocks: true, calendar: true, world: true, news: true, photos: false, streams: true, xtream: false },
     feeds: [], m3uSources: [], xtreamSources: [],
   };
@@ -79,6 +106,10 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
     setForm({
       units: view.units === 'F' ? 'F' : 'C',
       timeFormat: view.timeFormat === '12h' ? '12h' : '24h',
+      calendarCountries: Array.isArray(view.calendarCountries) && view.calendarCountries.length > 0
+        ? view.calendarCountries
+        : typeof view.calendarCountry === 'string' ? [view.calendarCountry] : ['PT'],
+      sectionOrder: normalizeSectionOrder(view.sectionOrder),
       cities: Array.isArray(view.cities) ? view.cities : [],
       stocks: view.stocks || { defaultRange: '1d', symbols: [] },
       slides: {
@@ -209,6 +240,17 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
     setForm(function (previous) { return Object.assign({}, previous, { slides: Object.assign({}, previous.slides, { [key]: enabled }) }); });
   }
 
+  function moveSection(key: SectionKey, direction: -1 | 1) {
+    var currentIndex = form.sectionOrder.indexOf(key);
+    var nextIndex = currentIndex + direction;
+    if (currentIndex < 0 || nextIndex < 0 || nextIndex >= form.sectionOrder.length) return;
+    var order = form.sectionOrder.slice();
+    order.splice(currentIndex, 1);
+    order.splice(nextIndex, 0, key);
+    setError('');
+    setForm(Object.assign({}, form, { sectionOrder: order }));
+  }
+
   function setPage(page: SettingsPage) {
     setError('');
     setActivePage(page);
@@ -284,8 +326,18 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
             {activePage === 'overview' ? <>
               <section class="settings-section">
                 <div class="settings-section-heading"><div><h2>Dashboard sections</h2><p>Choose which pages appear in your dashboard rotation and navigation.</p></div></div>
-                <div class="settings-toggle-grid">{SECTION_OPTIONS.map(function (section) { return sectionToggle(section.key); })}</div>
-                <p class="settings-hint">Keep at least one section enabled. Changes take effect after saving.</p>
+                <div class="settings-section-order-list">{form.sectionOrder.map(function (key, index) {
+                  var section = SECTION_OPTIONS.filter(function (item) { return item.key === key; })[0];
+                  return <div class="settings-section-order-row" key={key}>
+                    <span class="settings-order-number">{index + 1}</span>
+                    {sectionToggle(key)}
+                    <div class="settings-order-actions">
+                      <button type="button" class="settings-order-button" disabled={index === 0} onClick={function () { moveSection(key, -1); }} aria-label={'Move ' + section.label + ' up'}>↑</button>
+                      <button type="button" class="settings-order-button" disabled={index === form.sectionOrder.length - 1} onClick={function () { moveSection(key, 1); }} aria-label={'Move ' + section.label + ' down'}>↓</button>
+                    </div>
+                  </div>;
+                })}</div>
+                <p class="settings-hint">Keep at least one section enabled. Use the arrows to set its dashboard order. Changes take effect after saving.</p>
               </section>
             </> : null}
 
@@ -332,9 +384,21 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
             </section> : null}
 
             {activePage === 'calendar' ? <section class="settings-section">
-              <div class="settings-section-heading"><div><h2>Calendar</h2><p>Control whether your calendar page appears in the dashboard.</p></div></div>
+              <div class="settings-section-heading"><div><h2>Calendar</h2><p>Choose the public-holiday calendar shown in your dashboard.</p></div></div>
               {sectionToggle('calendar')}
-              <div class="settings-info-card">Calendar sources and credentials remain configured by the dashboard administrator. This setting only controls your personal dashboard section.</div>
+              <div class="settings-inline-fields">
+                <label>Public holidays (select one or more)<select class="settings-multiselect" multiple size={7} onChange={function (event) {
+                  var select = event.currentTarget as HTMLSelectElement;
+                  var countries: string[] = [];
+                  for (var optionIndex = 0; optionIndex < select.options.length; optionIndex++) {
+                    if (select.options[optionIndex].selected) countries.push(select.options[optionIndex].value);
+                  }
+                  setForm(Object.assign({}, form, { calendarCountries: countries }));
+                }}>
+                  {CALENDAR_COUNTRIES.map(function (country) { return <option key={country.code} value={country.code} selected={form.calendarCountries.indexOf(country.code) >= 0}>{country.name}</option>; })}
+                </select></label>
+              </div>
+              <div class="settings-info-card">Selected countries appear as separate public-holiday calendars. Your configured private calendars remain unchanged.</div>
             </section> : null}
 
             {activePage === 'world' ? <section class="settings-section">

@@ -58,14 +58,17 @@ type XtreamSource struct {
 }
 
 type Settings struct {
-	Units      string              `json:"units" bson:"units"`
-	TimeFormat string              `json:"timeFormat" bson:"timeFormat"`
-	Cities     []config.CityConfig `json:"cities" bson:"cities"`
-	Stocks     config.StocksConfig `json:"stocks" bson:"stocks"`
-	Slides     config.SlidesConfig `json:"slides" bson:"slides"`
-	Feeds      []FeedSource        `json:"feeds" bson:"-"`
-	M3USources []M3USource         `json:"m3uSources" bson:"-"`
-	Xtream     []XtreamSource      `json:"xtreamSources" bson:"-"`
+	Units             string              `json:"units" bson:"units"`
+	CalendarCountries []string            `json:"calendarCountries" bson:"calendarCountries"`
+	CalendarCountry   string              `json:"calendarCountry,omitempty" bson:"calendarCountry,omitempty"`
+	SectionOrder      []string            `json:"sectionOrder" bson:"sectionOrder"`
+	TimeFormat        string              `json:"timeFormat" bson:"timeFormat"`
+	Cities            []config.CityConfig `json:"cities" bson:"cities"`
+	Stocks            config.StocksConfig `json:"stocks" bson:"stocks"`
+	Slides            config.SlidesConfig `json:"slides" bson:"slides"`
+	Feeds             []FeedSource        `json:"feeds" bson:"-"`
+	M3USources        []M3USource         `json:"m3uSources" bson:"-"`
+	Xtream            []XtreamSource      `json:"xtreamSources" bson:"-"`
 }
 
 type SourceStatus struct {
@@ -85,14 +88,17 @@ type XtreamSourceStatus struct {
 }
 
 type SettingsView struct {
-	Units      string               `json:"units"`
-	TimeFormat string               `json:"timeFormat"`
-	Cities     []config.CityConfig  `json:"cities"`
-	Stocks     config.StocksConfig  `json:"stocks"`
-	Slides     config.SlidesConfig  `json:"slides"`
-	Feeds      []SourceStatus       `json:"feeds"`
-	M3USources []SourceStatus       `json:"m3uSources"`
-	Xtream     []XtreamSourceStatus `json:"xtreamSources"`
+	Units             string               `json:"units"`
+	CalendarCountries []string             `json:"calendarCountries"`
+	CalendarCountry   string               `json:"calendarCountry,omitempty"`
+	SectionOrder      []string             `json:"sectionOrder"`
+	TimeFormat        string               `json:"timeFormat"`
+	Cities            []config.CityConfig  `json:"cities"`
+	Stocks            config.StocksConfig  `json:"stocks"`
+	Slides            config.SlidesConfig  `json:"slides"`
+	Feeds             []SourceStatus       `json:"feeds"`
+	M3USources        []SourceStatus       `json:"m3uSources"`
+	Xtream            []XtreamSourceStatus `json:"xtreamSources"`
 }
 
 type storedSource struct {
@@ -105,14 +111,17 @@ type storedSource struct {
 }
 
 type storedSettings struct {
-	Units      string              `bson:"units"`
-	TimeFormat string              `bson:"timeFormat"`
-	Cities     []config.CityConfig `bson:"cities"`
-	Stocks     config.StocksConfig `bson:"stocks"`
-	Slides     config.SlidesConfig `bson:"slides"`
-	Feeds      []storedSource      `bson:"feeds"`
-	M3USources []storedSource      `bson:"m3uSources"`
-	Xtream     []storedSource      `bson:"xtreamSources"`
+	Units             string              `bson:"units"`
+	CalendarCountries []string            `bson:"calendarCountries,omitempty"`
+	CalendarCountry   string              `bson:"calendarCountry,omitempty"`
+	SectionOrder      []string            `bson:"sectionOrder,omitempty"`
+	TimeFormat        string              `bson:"timeFormat"`
+	Cities            []config.CityConfig `bson:"cities"`
+	Stocks            config.StocksConfig `bson:"stocks"`
+	Slides            config.SlidesConfig `bson:"slides"`
+	Feeds             []storedSource      `bson:"feeds"`
+	M3USources        []storedSource      `bson:"m3uSources"`
+	Xtream            []storedSource      `bson:"xtreamSources"`
 }
 
 type storedUser struct {
@@ -178,21 +187,23 @@ func usersCollection(ctx context.Context) (*mongo.Collection, error) {
 func DefaultSettings() Settings {
 	cfg, _, _, err := config.LoadNormalizedConfig()
 	if err != nil {
-		cfg = config.DashboardConfig{Units: "C", TimeFormat: "24h"}
+		cfg = config.DashboardConfig{Units: "C", TimeFormat: "24h", Calendar: config.CalendarConfig{Country: "PT"}}
 	}
 	feeds := defaultFeeds()
 	if envFeeds := parseEnvFeeds(os.Getenv("NEWS_FEEDS")); len(envFeeds) > 0 {
 		feeds = envFeeds
 	}
 	return Settings{
-		Units:      cfg.Units,
-		TimeFormat: cfg.TimeFormat,
-		Cities:     append([]config.CityConfig(nil), cfg.Cities...),
-		Stocks:     cfg.Stocks,
-		Slides:     cfg.Slides,
-		Feeds:      feeds,
-		M3USources: []M3USource{{ID: "default-m3upt", Name: "M3UPT", URL: defaultM3UURL, Enabled: true}},
-		Xtream:     []XtreamSource{},
+		Units:             cfg.Units,
+		CalendarCountries: append([]string(nil), cfg.Calendar.Countries...),
+		CalendarCountry:   cfg.Calendar.Country,
+		TimeFormat:        cfg.TimeFormat,
+		Cities:            append([]config.CityConfig(nil), cfg.Cities...),
+		Stocks:            cfg.Stocks,
+		Slides:            cfg.Slides,
+		Feeds:             feeds,
+		M3USources:        []M3USource{{ID: "default-m3upt", Name: "M3UPT", URL: defaultM3UURL, Enabled: true}},
+		Xtream:            []XtreamSource{},
 	}
 }
 
@@ -299,7 +310,14 @@ func SaveSettings(ctx context.Context, userID string, settings Settings) error {
 }
 
 func View(settings Settings) SettingsView {
-	view := SettingsView{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
+	countries := config.NormalizeCalendarCountries(settings.CalendarCountries)
+	if len(countries) == 0 && settings.CalendarCountry != "" {
+		countries = config.NormalizeCalendarCountries([]string{settings.CalendarCountry})
+	}
+	if len(countries) == 0 {
+		countries = config.NormalizeCalendarCountries(DefaultSettings().CalendarCountries)
+	}
+	view := SettingsView{Units: settings.Units, CalendarCountries: countries, CalendarCountry: countries[0], SectionOrder: config.NormalizeDashboardSectionOrder(settings.SectionOrder), TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
 	for _, source := range settings.Feeds {
 		view.Feeds = append(view.Feeds, SourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: source.URL != ""})
 	}
@@ -322,7 +340,14 @@ func View(settings Settings) SettingsView {
 }
 
 func encodeSettings(settings Settings) storedSettings {
-	return storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
+	countries := config.NormalizeCalendarCountries(settings.CalendarCountries)
+	legacyCountry := settings.CalendarCountry
+	if len(countries) > 0 {
+		legacyCountry = countries[0]
+	} else if legacyCountry != "" {
+		countries = []string{legacyCountry}
+	}
+	return storedSettings{Units: settings.Units, CalendarCountries: countries, CalendarCountry: legacyCountry, SectionOrder: config.NormalizeDashboardSectionOrder(settings.SectionOrder), TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
 }
 
 func encodeSettingsWithExisting(settings Settings, existing storedSettings) (storedSettings, error) {
@@ -330,7 +355,7 @@ func encodeSettingsWithExisting(settings Settings, existing storedSettings) (sto
 	if err != nil && (len(settings.Feeds)+len(settings.M3USources)+len(settings.Xtream) > 0) {
 		return storedSettings{}, err
 	}
-	stored := storedSettings{Units: settings.Units, TimeFormat: settings.TimeFormat, Cities: settings.Cities, Stocks: settings.Stocks, Slides: settings.Slides}
+	stored := encodeSettings(settings)
 	var errFeeds, errM3U, errXtream error
 	stored.Feeds, errFeeds = encodeFeedSources(settings.Feeds, existing.Feeds, key)
 	stored.M3USources, errM3U = encodeM3USources(settings.M3USources, existing.M3USources, key)
@@ -449,7 +474,14 @@ func encodeSources(existing []storedSource, key []byte, count int, get func(int)
 }
 
 func decodeSettings(stored storedSettings) (Settings, error) {
-	settings := Settings{Units: stored.Units, TimeFormat: stored.TimeFormat, Cities: stored.Cities, Stocks: stored.Stocks, Slides: slidesWithDefaults(stored.Slides)}
+	countries := config.NormalizeCalendarCountries(stored.CalendarCountries)
+	if len(countries) == 0 && stored.CalendarCountry != "" {
+		countries = config.NormalizeCalendarCountries([]string{stored.CalendarCountry})
+	}
+	if len(countries) == 0 {
+		countries = config.NormalizeCalendarCountries(DefaultSettings().CalendarCountries)
+	}
+	settings := Settings{Units: stored.Units, CalendarCountries: countries, CalendarCountry: countries[0], SectionOrder: append([]string(nil), stored.SectionOrder...), TimeFormat: stored.TimeFormat, Cities: stored.Cities, Stocks: stored.Stocks, Slides: slidesWithDefaults(stored.Slides)}
 	if len(stored.Feeds)+len(stored.M3USources)+len(stored.Xtream) == 0 {
 		return settings, nil
 	}

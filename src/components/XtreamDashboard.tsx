@@ -810,7 +810,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   });
 
   function handleCategoryChange(event: Event) {
-    cancelPreviewJobs();
+    resetPreviewCollection();
     setChannels([]);
     setChannelsCategoryId('');
     setCategoryId((event.currentTarget as HTMLSelectElement).value);
@@ -880,7 +880,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   }
 
   function openCategory(category: XtreamCategory) {
-    cancelPreviewJobs();
+    resetPreviewCollection();
     setCategoryId(category.categoryId);
     setView('channels');
     setPage(0);

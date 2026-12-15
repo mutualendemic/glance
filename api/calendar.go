@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -20,11 +21,28 @@ import (
 )
 
 var (
-	calendarHTTPClient = &http.Client{Timeout: 10 * time.Second}
+	calendarHTTPClient   = &http.Client{Timeout: 10 * time.Second}
+	publicHolidayBaseURL = "https://date.nager.at/api/v3/PublicHolidays"
+	fetchHolidayYear     = fetchNagerHolidayYear
 
 	icsCacheMu sync.Mutex
 	icsCache   = map[string]icsCacheEntry{}
+
+	publicHolidayCacheMu sync.Mutex
+	publicHolidayCache   = map[string]publicHolidayCacheEntry{}
 )
+
+type publicHoliday struct {
+	Date   string   `json:"date"`
+	Name   string   `json:"name"`
+	Global bool     `json:"global"`
+	Types  []string `json:"types"`
+}
+
+type publicHolidayCacheEntry struct {
+	Holidays  []publicHoliday
+	FetchedAt time.Time
+}
 
 type icsCacheEntry struct {
 	events    []rawICSEvent
@@ -60,6 +78,8 @@ type CalendarEvent struct {
 	EndMs        int64  `json:"endMs"`
 	StartTime    string `json:"startTime,omitempty"` // HH:MM (24h) in display timezone
 	EndTime      string `json:"endTime,omitempty"`   // HH:MM (24h) in display timezone
+	IsHoliday    bool   `json:"isHoliday,omitempty"`
+	IsDayOff     bool   `json:"isDayOff"`
 }
 
 type CalendarTrip struct {
@@ -97,13 +117,84 @@ var defaultCalendarPalette = []string{
 	"#fbbf24", // amber
 }
 
+var calendarCountryNames = map[string]string{
+	"PT": "Portugal", "US": "United States", "GB": "United Kingdom", "ES": "Spain", "FR": "France",
+	"DE": "Germany", "IT": "Italy", "NL": "Netherlands", "IE": "Ireland", "CA": "Canada", "AU": "Australia",
+	"BR": "Brazil", "JP": "Japan", "IN": "India", "CN": "China", "MX": "Mexico", "NZ": "New Zealand", "ZA": "South Africa",
+	"CH": "Switzerland", "BE": "Belgium", "AT": "Austria", "DK": "Denmark", "SE": "Sweden", "NO": "Norway",
+	"FI": "Finland", "PL": "Poland", "GR": "Greece", "TR": "Türkiye", "UA": "Ukraine",
+}
+
+func fetchNagerHolidayYear(country string, year int) ([]publicHoliday, error) {
+	country = strings.ToUpper(strings.TrimSpace(country))
+	if !config.IsSupportedCalendarCountry(country) || year < 1900 || year > 2100 {
+		return nil, fmt.Errorf("unsupported public holiday calendar")
+	}
+	cacheKey := country + ":" + strconv.Itoa(year)
+	publicHolidayCacheMu.Lock()
+	cached, ok := publicHolidayCache[cacheKey]
+	if ok && time.Since(cached.FetchedAt) < 24*time.Hour {
+		holidays := clonePublicHolidays(cached.Holidays)
+		publicHolidayCacheMu.Unlock()
+		return holidays, nil
+	}
+	publicHolidayCacheMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, publicHolidayBaseURL+"/"+strconv.Itoa(year)+"/"+country, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("User-Agent", "GlanceCalendar/1.0")
+	response, err := calendarHTTPClient.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("fetch %s public holidays: %w", country, err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("public holiday service returned HTTP %d", response.StatusCode)
+	}
+	var holidays []publicHoliday
+	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&holidays); err != nil {
+		return nil, fmt.Errorf("decode public holidays: %w", err)
+	}
+	if holidays == nil {
+		holidays = []publicHoliday{}
+	}
+	publicHolidayCacheMu.Lock()
+	if len(publicHolidayCache) > 256 {
+		publicHolidayCache = map[string]publicHolidayCacheEntry{}
+	}
+	publicHolidayCache[cacheKey] = publicHolidayCacheEntry{Holidays: clonePublicHolidays(holidays), FetchedAt: time.Now()}
+	publicHolidayCacheMu.Unlock()
+	return holidays, nil
+}
+
+func clonePublicHolidays(input []publicHoliday) []publicHoliday {
+	out := make([]publicHoliday, len(input))
+	for i, holiday := range input {
+		out[i] = holiday
+		out[i].Types = append([]string(nil), holiday.Types...)
+	}
+	return out
+}
+
+func calendarCountryName(country string) string {
+	if name := calendarCountryNames[strings.ToUpper(strings.TrimSpace(country))]; name != "" {
+		return name
+	}
+	return "Public"
+}
+
 // CalendarHandler serves GET /api/calendar on Vercel (and locally via cmd/devserver).
 func CalendarHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		auth.WriteJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !auth.RequireAuth(w, r) {
+	if !auth.RequireDashboardAccess(w, r) {
 		return
 	}
 
@@ -145,20 +236,32 @@ func CalendarHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	forceRefresh := q.Get("refresh") == "1"
 
-	// ?demo=1 serves generated demo calendars instead of the private feeds
+	// Anonymous visitors get the public holiday calendars, but never server-configured private ICS feeds.
+	isGuest := auth.GoogleOAuthConfigured() && !auth.IsAuthenticated(r)
+	// ?demo=1 serves generated demo calendars instead of feeds.
 	var sources []calendarSource
-	if q.Get("demo") == "1" {
+	isDemo := q.Get("demo") == "1"
+	if isDemo {
 		sources = demoCalendarSources(nowLocal)
-	} else {
+	} else if !isGuest {
 		sources = parseCalendarSourcesFromEnv()
 	}
-	calendars := make([]CalendarMeta, 0, len(sources))
+	holidayCountries := config.NormalizeCalendarCountries(cfg.Calendar.Countries)
+	if len(holidayCountries) == 0 && cfg.Calendar.Country != "" {
+		holidayCountries = config.NormalizeCalendarCountries([]string{cfg.Calendar.Country})
+	}
+	calendars := make([]CalendarMeta, 0, len(sources)+len(holidayCountries))
 	for _, s := range sources {
 		calendars = append(calendars, CalendarMeta{
 			ID:    s.ID,
 			Name:  s.Name,
 			Color: s.Color,
 		})
+	}
+	if !isDemo {
+		for _, country := range holidayCountries {
+			calendars = append(calendars, CalendarMeta{ID: "public-holidays-" + strings.ToLower(country), Name: calendarCountryName(country) + " Public Holidays", Color: "#fbbf24"})
+		}
 	}
 
 	// Compute 42-day Monday-to-Sunday grid window for requested year/month
@@ -213,6 +316,45 @@ func CalendarHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 
+	if !isDemo {
+		for _, holidayCountry := range holidayCountries {
+			holidayCalendarID := "public-holidays-" + strings.ToLower(holidayCountry)
+			for holidayYear := winStart.Year(); holidayYear <= winEnd.Year(); holidayYear++ {
+				holidayList, fetchErr := fetchHolidayYear(holidayCountry, holidayYear)
+				if fetchErr != nil {
+					warnings = append(warnings, fmt.Sprintf("%s public holidays: %v", calendarCountryName(holidayCountry), fetchErr))
+					continue
+				}
+				for _, holiday := range holidayList {
+					if !holiday.Global {
+						continue
+					}
+					isPublicHoliday := false
+					for _, holidayType := range holiday.Types {
+						if strings.EqualFold(holidayType, "Public") {
+							isPublicHoliday = true
+							break
+						}
+					}
+					if !isPublicHoliday {
+						continue
+					}
+					date, parseErr := time.ParseInLocation("2006-01-02", holiday.Date, loc)
+					if parseErr != nil || strings.TrimSpace(holiday.Name) == "" || date.Before(winStart) || !date.Before(winEnd) {
+						continue
+					}
+					start := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, loc)
+					allEvents = append(allEvents, CalendarEvent{
+						ID:         holidayCalendarID + "-" + holiday.Date + "-" + shortHash(holiday.Name),
+						CalendarID: holidayCalendarID, CalendarName: calendarCountryName(holidayCountry) + " Public Holidays",
+						Color: "#fbbf24", Title: holiday.Name, Date: holiday.Date, AllDay: true,
+						StartMs: start.UnixMilli(), EndMs: start.AddDate(0, 0, 1).UnixMilli(), IsHoliday: true, IsDayOff: true,
+					})
+				}
+			}
+		}
+	}
+
 	sortCalendarEvents(allEvents)
 	upcomingTrips = normalizeUpcomingTrips(upcomingTrips)
 
@@ -226,7 +368,7 @@ func CalendarHandler(w http.ResponseWriter, r *http.Request) {
 		Timezone:      tzName,
 		Year:          year,
 		Month:         month,
-		Configured:    len(sources) > 0,
+		Configured:    len(sources) > 0 || !isDemo,
 		Calendars:     calendars,
 		Events:        allEvents,
 		UpcomingTrips: upcomingTrips,

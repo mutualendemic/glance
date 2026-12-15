@@ -198,7 +198,7 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !auth.RequireAuth(w, r) {
+	if !auth.RequireDashboardAccess(w, r) {
 		return
 	}
 

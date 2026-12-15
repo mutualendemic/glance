@@ -22,7 +22,7 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := DefaultSettings()
-	if settings.Units != static.Units || settings.TimeFormat != static.TimeFormat ||
+	if settings.Units != static.Units || settings.CalendarCountry != "PT" || settings.CalendarCountry != static.Calendar.Country || !reflect.DeepEqual(settings.CalendarCountries, static.Calendar.Countries) || settings.TimeFormat != static.TimeFormat ||
 		!reflect.DeepEqual(settings.Cities, static.Cities) || !reflect.DeepEqual(settings.Stocks, static.Stocks) ||
 		!reflect.DeepEqual(settings.Slides, static.Slides) {
 		t.Fatal("new user settings should copy the static dashboard defaults")
@@ -56,7 +56,7 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 	key := strings.Repeat("a", 32)
 	t.Setenv("CONFIG_ENCRYPTION_KEY", hex.EncodeToString([]byte(key)))
 	settings := Settings{
-		Units: "C", TimeFormat: "24h",
+		Units: "C", CalendarCountries: []string{"PT", "US"}, SectionOrder: []string{"news", "weather", "stocks", "calendar", "world", "photos", "streams", "xtream"}, TimeFormat: "24h",
 		Cities:     []config.CityConfig{{ID: "oeiras", Name: "Oeiras", Lat: 38.6979, Lon: -9.3017}},
 		Feeds:      []FeedSource{{ID: "feed-1", Name: "Private RSS", URL: "https://feeds.example/private-token.xml", Enabled: true}},
 		M3USources: []M3USource{{ID: "m3u-1", Name: "Private Playlist", URL: "https://iptv.example/user/password/list.m3u", Enabled: true}},
@@ -79,7 +79,7 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoded.Feeds[0].URL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password {
+	if decoded.Feeds[0].URL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password || !reflect.DeepEqual(decoded.CalendarCountries, settings.CalendarCountries) || !reflect.DeepEqual(decoded.SectionOrder, settings.SectionOrder) {
 		t.Fatal("encrypted sources did not round-trip")
 	}
 	if view := View(decoded); view.Xtream[0].Configured != true || !view.Xtream[0].CategoriesConfigured || !reflect.DeepEqual(view.Xtream[0].CategoryIDs, []string{"12", "34"}) {

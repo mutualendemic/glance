@@ -67,6 +67,15 @@ func TestCalendarHandlerICSExpansionAndPrivacyHeader(t *testing.T) {
 		"END:VCALENDAR\r\n"
 
 	origClient := calendarHTTPClient
+	originalHolidayFetcher := fetchHolidayYear
+	fetchHolidayYear = func(_ string, _ int) ([]publicHoliday, error) {
+		return []publicHoliday{
+			{Date: "2026-11-01", Name: "All Saints' Day", Global: true, Types: []string{"Public"}},
+			{Date: "2026-11-02", Name: "Local observance", Global: true, Types: []string{"Observance"}},
+			{Date: "2026-11-03", Name: "Regional holiday", Types: []string{"Public"}},
+			{Date: "2026-12-25", Name: "Christmas Day", Global: true, Types: []string{"Public"}},
+		}, nil
+	}
 	calendarHTTPClient = &http.Client{
 		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			return &http.Response{
@@ -78,6 +87,7 @@ func TestCalendarHandlerICSExpansionAndPrivacyHeader(t *testing.T) {
 	}
 	defer func() {
 		calendarHTTPClient = origClient
+		fetchHolidayYear = originalHolidayFetcher
 		icsCacheMu.Lock()
 		icsCache = map[string]icsCacheEntry{}
 		icsCacheMu.Unlock()
@@ -100,8 +110,21 @@ func TestCalendarHandlerICSExpansionAndPrivacyHeader(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("invalid json: %v", err)
 	}
-	if !resp.Configured || len(resp.Calendars) != 1 || resp.Calendars[0].Name != "My Schedule" {
+	if !resp.Configured || len(resp.Calendars) != 2 || resp.Calendars[0].Name != "My Schedule" || resp.Calendars[1].Name != "Portugal Public Holidays" {
 		t.Fatalf("unexpected calendar meta: %+v", resp.Calendars)
+	}
+	foundPublicHoliday := false
+	publicHolidayCount := 0
+	for _, event := range resp.Events {
+		if event.IsHoliday {
+			publicHolidayCount++
+		}
+		if event.Title == "All Saints' Day" && event.CalendarID == "public-holidays-pt" && event.IsHoliday && event.IsDayOff {
+			foundPublicHoliday = true
+		}
+	}
+	if !foundPublicHoliday || publicHolidayCount != 1 {
+		t.Fatalf("expected only the selected country's in-range global public holidays, got %+v", resp.Events)
 	}
 
 	// Verify single event unfolding + unescaping, 2-day trip, and 4 standups (Nov 2, 4, 9, 16; Nov 11 excluded)
@@ -137,9 +160,10 @@ func TestCalendarHandlerICSExpansionAndPrivacyHeader(t *testing.T) {
 		t.Fatalf("unexpected standup occurrences: %+v", standupDays)
 	}
 
-	// Unconfigured env should still succeed gracefully with configured=false
+	// No ICS sources should still succeed with the built-in public holiday calendar.
 	t.Setenv("CALENDAR_ICS_URLS", "")
 	t.Setenv("CALENDAR_ICS_URL", "")
+	fetchHolidayYear = func(_ string, _ int) ([]publicHoliday, error) { return nil, nil }
 	req2 := httptest.NewRequest(http.MethodGet, "/api/calendar?year=2026&month=11", nil)
 	rec2 := httptest.NewRecorder()
 	CalendarHandler(rec2, req2)
@@ -148,8 +172,8 @@ func TestCalendarHandlerICSExpansionAndPrivacyHeader(t *testing.T) {
 	}
 	var emptyResp CalendarResponse
 	_ = json.Unmarshal(rec2.Body.Bytes(), &emptyResp)
-	if emptyResp.Configured || len(emptyResp.Events) != 0 {
-		t.Fatalf("expected configured=false and 0 events, got %+v", emptyResp)
+	if !emptyResp.Configured || len(emptyResp.Events) != 0 || len(emptyResp.Calendars) != 1 {
+		t.Fatalf("expected the public holiday calendar to remain configured with no events, got %+v", emptyResp)
 	}
 }
 

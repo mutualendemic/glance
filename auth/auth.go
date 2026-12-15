@@ -48,11 +48,12 @@ type ipRateState struct {
 }
 
 type Status struct {
-	Authenticated bool        `json:"authenticated"`
-	Required      bool        `json:"required"`
-	Misconfigured bool        `json:"misconfigured,omitempty"`
-	GoogleEnabled bool        `json:"googleEnabled,omitempty"`
-	User          *GoogleUser `json:"user,omitempty"`
+	Authenticated    bool        `json:"authenticated"`
+	Required         bool        `json:"required"`
+	AnonymousAccess  bool        `json:"anonymousAccess,omitempty"`
+	Misconfigured    bool        `json:"misconfigured,omitempty"`
+	GoogleEnabled    bool        `json:"googleEnabled,omitempty"`
+	User             *GoogleUser `json:"user,omitempty"`
 }
 
 func configuredPasscode() string {
@@ -196,7 +197,10 @@ func IsAuthenticated(r *http.Request) bool {
 
 // GetStatus returns the current authentication status for GET /api/auth.
 func GetStatus(r *http.Request) Status {
-	status := Status{GoogleEnabled: GoogleOAuthPartiallyConfigured()}
+	status := Status{
+		GoogleEnabled:   GoogleOAuthPartiallyConfigured(),
+		AnonymousAccess: GoogleOAuthConfigured() && !GoogleOAuthMisconfigured(),
+	}
 	if IsMisconfigured() {
 		status.Required = true
 		status.Misconfigured = true
@@ -224,6 +228,16 @@ func WriteJSONError(w http.ResponseWriter, status int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"error": message,
 	})
+}
+
+// RequireDashboardAccess allows guests to read the public default dashboard when Google sign-in is configured.
+// Personalized settings and sensitive APIs must continue to use RequireAuth or RequireGoogleUser.
+func RequireDashboardAccess(w http.ResponseWriter, r *http.Request) bool {
+	if IsAuthenticated(r) || (GoogleOAuthConfigured() && !GoogleOAuthMisconfigured()) {
+		return true
+	}
+	WriteJSONError(w, http.StatusUnauthorized, "authentication required")
+	return false
 }
 
 // RequireAuth enforces authentication at the start of any protected API handler.

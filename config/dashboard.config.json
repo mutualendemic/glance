@@ -42,6 +42,7 @@
     ]
   },
   "calendar": {
+    "countries": ["PT"],
     "tripCountdownDays": 90,
     "holidayCountdownDays": 28
   },
