@@ -120,6 +120,17 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 	forceRefresh := r.URL.Query().Get("refresh") == "1"
 
 	sources := parseNewsFeedsFromEnv()
+	if isGuest && len(sources) == 0 {
+		// Anonymous visitors are allowed to read the public default dashboard,
+		// even when account settings and NEWS_FEEDS are unset. Use the same
+		// default feed set that new Google accounts receive.
+		defaultSettings := userdata.DefaultSettings()
+		for _, feed := range defaultSettings.Feeds {
+			if feed.Enabled && isHTTPURL(strings.TrimSpace(feed.URL)) {
+				sources = append(sources, NewsFeedConfig{Name: strings.TrimSpace(feed.Name), URL: strings.TrimSpace(feed.URL)})
+			}
+		}
+	}
 	if hasUserSettings {
 		sources = userNewsFeedConfigs(settings.Feeds)
 	}

@@ -1533,6 +1533,20 @@ function DashboardShell(props: DashboardShellProps) {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      {props.showGoogleLogin ? (
+        <a
+          class="anonymous-login-link"
+          href="/api/auth?action=google_login"
+          title="Sign in with Google"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+          </svg>
+          <span>Sign in</span>
+        </a>
+      ) : null}
+
       <div
         class="carousel-track"
         style={{
