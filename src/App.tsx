@@ -820,8 +820,13 @@ function DashboardShell(props: DashboardShellProps) {
     if (!rootEl) return;
     var target: HTMLDivElement = rootEl;
 
+    function isCarouselToggleEvent(e: Event): boolean {
+      var target = e.target as Element | null;
+      return Boolean(target && typeof target.closest === 'function' && target.closest('[data-carousel-toggle]'));
+    }
+
     function handleInteraction(e: Event) {
-      if (e && e.isTrusted === false) return;
+      if (isCarouselToggleEvent(e) || (e && e.isTrusted === false)) return;
       if (e.type === 'touchstart') {
         gestureActiveRef.current = true;
         gestureStartMsRef.current = Date.now();
@@ -835,7 +840,7 @@ function DashboardShell(props: DashboardShellProps) {
 
     // Apply the deferred activity once the gesture (and its ~300ms snap) is over
     function handleGestureEnd(e: Event) {
-      if (e && e.isTrusted === false) return;
+      if (isCarouselToggleEvent(e) || (e && e.isTrusted === false)) return;
       if (e.type === 'touchend' && (e as TouchEvent).touches && (e as TouchEvent).touches.length > 0) {
         return;
       }
@@ -2142,6 +2147,7 @@ function DashboardShell(props: DashboardShellProps) {
             type="button"
             style={{ order: 103 }}
             class={carouselHold ? 'rail-btn rail-btn-paused' : 'rail-btn'}
+            data-carousel-toggle="true"
             onClick={toggleCarouselHold}
             title={carouselHold ? 'Resume dashboard auto-rotation' : 'Pause dashboard auto-rotation'}
             aria-label={carouselHold ? 'Resume dashboard auto-rotation' : 'Pause dashboard auto-rotation'}
