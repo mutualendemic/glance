@@ -830,7 +830,11 @@ function DashboardShell(props: DashboardShellProps) {
 
     function isSlideNavigationEvent(e: Event): boolean {
       var target = e.target as Element | null;
-      return Boolean(target && typeof target.closest === 'function' && target.closest('.carousel-rail'));
+      return Boolean(
+        target &&
+          typeof target.closest === 'function' &&
+          target.closest('.carousel-rail, [data-stream-nav]')
+      );
     }
 
     function handleInteraction(e: Event) {

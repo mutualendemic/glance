@@ -724,10 +724,16 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   var gridLayout = _gridLayoutState[0];
   var setGridLayout = _gridLayoutState[1];
 
+  var streamLoadKeyRef = useRef('');
   useEffect(
     function () {
       if (!props.isActive) return;
+      // Load once per source/retry; revisiting the slide must not blank the grid or reset the panel.
+      var loadKey = String(selectedSource || '') + '|' + String(retryKey);
+      if (streamLoadKeyRef.current === loadKey) return;
+      streamLoadKeyRef.current = loadKey;
       var cancelled = false;
+      var finished = false;
       var forceRecheck = retryKey > lastRetryHandledRef.current;
       if (forceRecheck) lastRetryHandledRef.current = retryKey;
       var previouslyConfirmed: { [url: string]: boolean } = {};
@@ -859,11 +865,15 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
           setError(fetchError instanceof Error ? fetchError.message : 'Unable to load streams.');
         })
         .then(function () {
-          if (!cancelled) setLoading(false);
+          if (!cancelled) {
+            finished = true;
+            setLoading(false);
+          }
         });
       return function () {
         cancelled = true;
         probeController.abort();
+        if (!finished) streamLoadKeyRef.current = '';
       };
     },
     [props.isActive, retryKey, selectedSource]
@@ -871,6 +881,16 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
 
   var visibleStreams = streams.slice(startIndex, startIndex + pageSize);
   var totalGroups = Math.max(1, Math.ceil(streams.length / pageSize));
+  // If the confirmed list shrinks, keep the panel in range instead of jumping back to the first one.
+  useEffect(
+    function () {
+      setStartIndex(function (current) {
+        var lastStart = Math.max(0, Math.ceil(streams.length / pageSize) - 1) * pageSize;
+        return current > lastStart ? lastStart : current;
+      });
+    },
+    [streams.length, pageSize]
+  );
   var groupDots: number[] = [];
   for (var dotIndex = 0; dotIndex < totalGroups; dotIndex++) groupDots.push(dotIndex);
   // Fit every panel into the time the streams slide stays on screen, with a floor so
@@ -1015,7 +1035,6 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
     cache[streamFingerprint(url)] = { available: false, checkedAt: Date.now() };
     saveStreamStatusCache(selectedSource || 'server', cache);
     setStreams(function (current) { return current.filter(function (stream) { return stream.url !== url; }); });
-    setStartIndex(0);
     setAudibleURL(function (current) { return current === url ? null : current; });
   }
 
@@ -1053,7 +1072,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
             </label>
           ) : null}
           {streams.length > 0 ? (
-            <div class="live-stream-pager" role="group" aria-label="Stream grid panels">
+            <div class="live-stream-pager" role="group" aria-label="Stream grid panels" data-stream-nav="true">
               <button
                 type="button"
                 class="live-stream-pager-arrow"
@@ -1092,6 +1111,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
             <button
               type="button"
               class={autoRotate ? 'live-stream-control live-stream-control-active' : 'live-stream-control'}
+              data-stream-nav="true"
               onClick={toggleAutoRotate}
               aria-pressed={autoRotate}
               title={autoRotate ? 'Pause panel rotation' : 'Auto-rotate panels'}
@@ -1137,6 +1157,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
         <section
           ref={gridRef}
           class="live-stream-grid"
+          data-stream-nav="true"
           style={{
             gridTemplateColumns: 'repeat(' + String(gridLayout.columns) + ', minmax(0, 1fr))',
             gridTemplateRows: 'repeat(' + String(gridLayout.rows) + ', minmax(0, 1fr))',
