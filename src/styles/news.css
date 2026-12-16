@@ -95,30 +95,42 @@
   white-space: nowrap;
 }
 
-/* Source rails stack vertically; stories travel horizontally within each rail. */
+/* Each feed is a full-width page with its stories stacked in a vertical rail. */
 .news-grid {
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: stretch;
-  overflow-y: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   margin: 0 -6px;
+}
+
+.news-grid::-webkit-scrollbar {
+  display: none;
 }
 
 .news-card {
   position: relative;
-  flex: 1 1 0;
-  min-height: 118px;
-  margin: 0 6px 10px;
+  flex: 0 0 calc(100% - 12px);
+  width: calc(100% - 12px);
+  min-width: 0;
+  min-height: 0;
+  margin: 0 6px;
   padding: 10px 14px;
   border-radius: 16px;
   background-color: var(--surface-card);
   box-shadow: 0 6px 18px var(--card-shadow);
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: stretch;
   overflow: hidden;
+  scroll-snap-align: start;
 }
 
 .news-card-accent {
@@ -132,10 +144,11 @@
 }
 .news-card-head {
   display: flex;
-  flex: 0 0 145px;
+  flex: 0 0 auto;
   flex-direction: row;
   align-items: center;
-  margin: 0 12px 0 0;
+  min-height: 34px;
+  margin: 0 0 8px;
   flex-shrink: 0;
 }
 
@@ -161,79 +174,48 @@
   color: #ffffff;
 }
 
-/* Horizontal story strip: native touch scrolling when the dashboard is stopped. */
+/* Vertical story rail within each feed page. */
 .news-list {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   position: relative;
-  -webkit-mask-image: linear-gradient(to right, #000 92%, rgba(0, 0, 0, 0) 100%);
-  mask-image: linear-gradient(to right, #000 92%, rgba(0, 0, 0, 0) 100%);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
 }
 
-.news-list-manual {
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-  scroll-snap-type: x mandatory;
+.news-list::-webkit-scrollbar {
+  display: none;
 }
 
 .news-list-track {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: stretch;
   list-style: none;
-  width: max-content;
-  min-width: 100%;
-  height: 100%;
+  width: 100%;
+  min-height: 100%;
   margin: 0;
   padding: 0;
 }
 
-.news-list-track-loop {
-  animation-name: newsFeedLoop;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  will-change: transform;
-}
-
-.news-card:nth-child(even) .news-list-track-loop {
-  animation-direction: reverse;
-}
-
-.news-list-track-loop:hover {
-  animation-play-state: paused !important;
-}
-
-.news-list-track > .news-item[aria-hidden='true'] {
-  pointer-events: none;
-}
-
-@keyframes newsFeedLoop {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
 .news-item {
   display: flex;
-  flex: 0 0 310px;
+  flex: 0 0 auto;
   flex-direction: row;
   align-items: center;
-  height: 100%;
+  min-height: 90px;
   min-width: 0;
-  padding: 8px 14px;
-  border-left: 1px solid var(--divider-line);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--divider-line);
   cursor: pointer;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
   -webkit-tap-highlight-color: transparent;
 }
 
-.news-item:first-child {
-  border-left: none;
+.news-item:last-child {
+  border-bottom: none;
 }
 
 .news-item:active {

@@ -65,14 +65,11 @@ interface NewsFeedColumnProps {
   feed: NewsFeed;
   accent: string;
   nowMs: number;
-  isActive: boolean;
-  autoScroll: boolean;
   onSelect: (feed: NewsFeed, item: NewsItem, accent: string) => void;
 }
 
 function NewsFeedColumn(props: NewsFeedColumnProps) {
   var items = props.feed.items || [];
-  var shouldLoop = items.length > 1;
 
   function renderItem(item: NewsItem, itemIdx: number, duplicate: boolean) {
     return (
@@ -104,20 +101,12 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
         </span>
         <span class="news-card-title">{props.feed.name}</span>
       </div>
-      <div class={'news-list' + (!props.autoScroll ? ' news-list-manual' : '')} aria-label={props.feed.name + ' stories'}>
+      <div class="news-list" aria-label={props.feed.name + ' stories'}>
         {items.length === 0 ? (
           <div class="news-empty">{props.feed.error ? 'Unavailable · ' + props.feed.error : 'No items'}</div>
         ) : (
-          <ol
-            class={shouldLoop && props.autoScroll ? 'news-list-track news-list-track-loop' : 'news-list-track'}
-            style={{
-              animationDuration: String(items.length * 8) + 's',
-              animationTimingFunction: 'steps(' + String(items.length) + ', end)',
-              animationPlayState: props.isActive && props.autoScroll ? 'running' : 'paused',
-            }}
-          >
+          <ol class="news-list-track">
             {items.map(function (item, itemIdx) { return renderItem(item, itemIdx, false); })}
-            {shouldLoop && props.autoScroll ? items.map(function (item, itemIdx) { return renderItem(item, itemIdx, true); }) : null}
           </ol>
         )}
       </div>
@@ -287,6 +276,23 @@ export function NewsDashboard(props: NewsDashboardProps) {
   );
 
   var feeds: NewsFeed[] = data ? data.feeds : [];
+  var feedPagesRef = useRef<HTMLDivElement | null>(null);
+  useEffect(
+    function () {
+      var pages = feedPagesRef.current;
+      if (!props.isActive || !props.autoScroll || !pages || feeds.length < 2) return;
+      var rail = pages;
+      var timer = window.setInterval(function () {
+        if (rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 2) {
+          rail.scrollTo({ left: 0, behavior: 'smooth' });
+        } else {
+          rail.scrollBy({ left: rail.clientWidth, behavior: 'smooth' });
+        }
+      }, 8000);
+      return function () { window.clearInterval(timer); };
+    },
+    [props.isActive, props.autoScroll, feeds.length]
+  );
   var nowMs = props.nowMs;
   var dateLabel = data ? formatHeaderDate(data.date) : '';
   var notConfigured = Boolean(data && !data.configured);
@@ -331,7 +337,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
             <div class="news-setup-hint">{loadError ? 'Unavailable · ' + loadError : 'Loading…'}</div>
           </div>
         ) : (
-          <div class="news-grid">
+          <div ref={feedPagesRef} class="news-grid" aria-label="News feeds">
             {feeds.map(function (feed, feedIdx) {
               var accent = FEED_ACCENTS[feedIdx % FEED_ACCENTS.length];
               return (
@@ -340,8 +346,6 @@ export function NewsDashboard(props: NewsDashboardProps) {
                   feed={feed}
                   accent={accent}
                   nowMs={nowMs}
-                  isActive={props.isActive}
-                  autoScroll={props.autoScroll}
                   onSelect={function (selectedFeed, item, selectedAccent) {
                     setDetail({ feedName: selectedFeed.name, accent: selectedAccent, item: item });
                   }}

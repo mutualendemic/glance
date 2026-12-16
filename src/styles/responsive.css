@@ -1619,29 +1619,29 @@
   }
 
   .news-grid {
-    flex-direction: column;
+    flex-direction: row;
     margin: 0 -4px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 
   .news-card {
-    flex: 1 1 0;
-    width: auto;
-    min-height: 76px;
-    margin: 0 4px 5px;
+    flex: 0 0 calc(100% - 8px);
+    width: calc(100% - 8px);
+    min-height: 0;
+    margin: 0 4px;
     padding: 6px 8px;
     border-radius: 10px;
   }
 
   .news-card-head {
-    flex-basis: 100px;
-    margin-right: 6px;
+    flex-basis: auto;
+    min-height: 28px;
+    margin: 0 0 5px;
   }
 
   .news-item {
-    flex-basis: 230px;
+    min-height: 64px;
     padding: 4px 8px;
   }
 
@@ -2121,8 +2121,7 @@
     font-size: 8px;
   }
 
-  /* On short landscape screens, make news a horizontal, full-height feed
-     instead of squeezing several desktop columns into the available width. */
+  /* On short landscape screens, keep each feed as a swipeable full-width page. */
   .news-content {
     justify-content: flex-start;
     padding: 7px 44px 5px 10px;
@@ -2161,29 +2160,29 @@
   .news-grid {
     flex: 1 1 0;
     min-width: 0;
-    flex-direction: column;
+    flex-direction: row;
     margin: 0 -4px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 
   .news-card {
-    flex: 1 1 0;
-    width: auto;
-    min-height: 64px;
-    margin: 0 4px 4px;
+    flex: 0 0 calc(100% - 8px);
+    width: calc(100% - 8px);
+    min-height: 0;
+    margin: 0 4px;
     padding: 5px 7px;
     border-radius: 8px;
   }
 
   .news-card-head {
-    flex: 0 0 80px;
-    margin: 0 4px 0 0;
+    flex: 0 0 auto;
+    min-height: 24px;
+    margin: 0 0 4px;
   }
 
   .news-item {
-    flex-basis: 180px;
+    min-height: 52px;
     padding: 3px 6px;
   }
 
