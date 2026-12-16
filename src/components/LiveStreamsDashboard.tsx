@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { readStorageJSON, writeStorageJSON } from '../utils/storage';
+import { readStorageJSON, removeStorageKeys, writeStorageJSON } from '../utils/storage';
 import type Hls from 'hls.js';
 import type { MediaPlayerClass } from 'dashjs';
 
@@ -9,7 +9,6 @@ var STREAMS_TILE_COUNT_KEY = 'glance-m3u-tile-count-v1';
 var STREAM_STATUS_CACHE_PREFIX = 'glance-m3u-preflight-v1:';
 var STREAM_STATUS_TTL_MS = 30 * 60 * 1000;
 var STREAM_STATUS_CACHE_LIMIT = 4000;
-var STREAM_ROTATE_MS = 10 * 1000;
 
 interface StreamStatusEntry { available: boolean; checkedAt: number; }
 type StreamStatusCache = Record<string, StreamStatusEntry>;
@@ -663,9 +662,6 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   });
   var pageSize = _pageSizeState[0];
   var setPageSize = _pageSizeState[1];
-  var _rotateState = useState(true);
-  var rotate = _rotateState[0];
-  var setRotate = _rotateState[1];
   var _audibleState = useState<string | null>(null);
   var audibleURL = _audibleState[0];
   var setAudibleURL = _audibleState[1];
@@ -724,7 +720,9 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
             return;
           }
 
-          var cache = forceRecheck ? {} : readStreamStatusCache(selectedSource || payload.activeSource || 'server');
+          var cacheSource = selectedSource || payload.activeSource || 'server';
+          if (forceRecheck) removeStorageKeys([streamStatusCacheKey(cacheSource)]);
+          var cache = forceRecheck ? {} : readStreamStatusCache(cacheSource);
           var results = new Array<boolean>(list.length).fill(false);
           var pending: number[] = [];
           var checked = 0;
@@ -790,23 +788,6 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       };
     },
     [props.isActive, retryKey, selectedSource]
-  );
-
-  useEffect(
-    function () {
-      if (!props.isActive || !rotate || loading || streams.length <= pageSize) return;
-      var timer = window.setInterval(function () {
-        setStartIndex(function (current) {
-          var next = current + pageSize;
-          return next >= streams.length ? 0 : next;
-        });
-        setAudibleURL(null);
-      }, STREAM_ROTATE_MS);
-      return function () {
-        window.clearInterval(timer);
-      };
-    },
-    [props.isActive, rotate, loading, streams.length, pageSize]
   );
 
   var visibleStreams = streams.slice(startIndex, startIndex + pageSize);
@@ -964,18 +945,6 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
               Group {String(currentGroup)} / {String(totalGroups)}
             </span>
           ) : null}
-          {streams.length > pageSize ? (
-            <>
-              <button
-                type="button"
-                class="live-stream-control"
-                onClick={function () { setRotate(!rotate); }}
-                aria-pressed={rotate}
-              >
-                {rotate ? 'Pause rotation' : 'Resume rotation'}
-              </button>
-            </>
-          ) : null}
           <button
             type="button"
             class="live-stream-control"
@@ -1041,7 +1010,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       )}
 
       <footer class="live-streams-footer">
-        <span>Streams rotate through every available group in a loop. Autoplay is muted; use a tile’s speaker button to hear one stream.</span>
+        <span>Swipe the stream grid to browse groups. Autoplay is muted; use a tile’s speaker button to hear one stream.</span>
         <span>Only browser-confirmed streams are shown; streams that fail playback, are CORS-blocked, or time out are hidden.</span>
         {sources.length === 0 ? <a href="https://github.com/LITUATUI/M3UPT" target="_blank" rel="noopener noreferrer">M3UPT playlist</a> : <span>Playlist URLs are private to your account.</span>}
       </footer>
