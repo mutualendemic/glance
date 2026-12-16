@@ -275,7 +275,7 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 	cfg.World.HomeCurrency = strings.ToUpper(strings.TrimSpace(cfg.World.HomeCurrency))
 	cfg.World.FXPairs = normalizeFXPairs(cfg.World, cfg.Cities)
 	if cfg.Ambient.Enabled == nil {
-		enabled := true
+		enabled := false
 		cfg.Ambient.Enabled = &enabled
 	}
 	if cfg.Ambient.ResumeAfterSeconds < 10 {

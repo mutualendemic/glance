@@ -3,13 +3,13 @@
   "timeFormat": "24h",
   "idleResetSeconds": 60,
   "nightMode": {
-    "enabled": true,
+    "enabled": false,
     "startHour": 23,
     "endHour": 7,
     "dimOpacity": 0.55
   },
   "ambient": {
-    "enabled": true,
+    "enabled": false,
     "resumeAfterSeconds": 60
   },
   "refresh": {

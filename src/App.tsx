@@ -43,7 +43,7 @@ import { XtreamDashboard } from './components/XtreamDashboard';
 import { SettingsDashboard } from './components/SettingsDashboard';
 import { installTranslations, useLanguage } from './utils/i18n';
 
-var WEATHER_STORAGE_KEY = 'glance:lastDashboard:v1';
+var WEATHER_STORAGE_KEY = 'glance:lastDashboard:v2';
 var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
 var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
@@ -304,7 +304,7 @@ function getDemoOverride(): DemoOverride | null {
 var EMPTY_CITIES: CityConfig[] = [];
 var EMPTY_FX_PAIRS: FXPairConfig[] = [];
 var DEFAULT_NIGHT_MODE: NightModeConfig = {
-  enabled: true,
+  enabled: false,
   startHour: 23,
   endHour: 7,
   dimOpacity: 0.55,
