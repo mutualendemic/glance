@@ -7,7 +7,7 @@ var STREAMS_API_URL = '/api/streams';
 var DEFAULT_STREAMS_PER_PAGE = 4;
 var STREAMS_TILE_COUNT_KEY = 'glance-m3u-tile-count-v1';
 var STREAM_STATUS_CACHE_PREFIX = 'glance-m3u-preflight-v1:';
-var STREAM_STATUS_TTL_MS = 30 * 60 * 1000;
+var STREAM_STATUS_TTL_MS = 24 * 60 * 60 * 1000;
 var STREAM_STATUS_CACHE_LIMIT = 4000;
 
 interface StreamStatusEntry { available: boolean; checkedAt: number; }
