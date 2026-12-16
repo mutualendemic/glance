@@ -626,6 +626,10 @@
   background-color: rgba(245, 158, 11, 0.16);
 }
 
+.cal-chip-dot {
+  display: none;
+}
+
 .cal-chip-text {
   display: block;
   font-size: 10px;

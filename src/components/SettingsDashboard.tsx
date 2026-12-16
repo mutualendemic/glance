@@ -22,10 +22,10 @@ const SECTION_OPTIONS: Array<{ key: SectionKey; label: string; description: stri
   { key: 'stocks', label: 'Stocks', description: 'Watchlist, markets, and stock charts.' },
   { key: 'calendar', label: 'Calendar', description: 'Calendar events and trip countdowns.' },
   { key: 'world', label: 'World', description: 'World map, local clocks, and currencies.' },
-  { key: 'news', label: 'News', description: 'Headlines from your RSS sources.' },
   { key: 'photos', label: 'Photos', description: 'Photo slideshow and seasonal themes.' },
   { key: 'streams', label: 'Live streams', description: 'Channels from your M3U playlists.' },
   { key: 'xtream', label: 'Xtream', description: 'Live TV and EPG from your providers.' },
+  { key: 'news', label: 'News', description: 'Headlines from your RSS sources.' },
 ];
 const CALENDAR_COUNTRIES = [
   { code: 'PT', name: 'Portugal' }, { code: 'US', name: 'United States' }, { code: 'GB', name: 'United Kingdom' },

@@ -94,7 +94,7 @@ func IsSupportedCalendarCountry(country string) bool {
 	return supportedCalendarCountries[strings.ToUpper(strings.TrimSpace(country))]
 }
 
-var defaultDashboardSectionOrder = []string{"weather", "stocks", "calendar", "world", "news", "photos", "streams", "xtream"}
+var defaultDashboardSectionOrder = []string{"weather", "stocks", "calendar", "world", "photos", "streams", "xtream", "news"}
 
 func IsSupportedDashboardSection(section string) bool {
 	switch strings.ToLower(strings.TrimSpace(section)) {

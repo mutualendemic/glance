@@ -133,6 +133,11 @@ class MonthPanel extends Component<MonthPanelProps> {
                                 }
                               >
                                 <span
+                                  class="cal-chip-dot"
+                                  aria-hidden="true"
+                                  style={{ backgroundColor: chipColor }}
+                                />
+                                <span
                                   data-no-translate="true"
                                   class="cal-chip-text"
                                   style={item.isHoliday ? { color: chipColor } : undefined}

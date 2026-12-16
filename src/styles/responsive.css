@@ -1468,6 +1468,66 @@
     margin-bottom: 1px;
   }
 
+  @media (orientation: portrait) {
+    .cal-month-card {
+      flex-basis: 42%;
+    }
+
+    .cal-cell-top {
+      margin-bottom: 1px;
+    }
+
+    .cal-day-num {
+      min-width: 16px;
+      height: 16px;
+      font-size: 10px;
+    }
+
+    .cal-cell-events {
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+      align-content: flex-start;
+      gap: 3px;
+      overflow: hidden;
+    }
+
+    .cal-chip {
+      flex: 0 0 7px;
+      width: 7px;
+      height: 7px;
+      min-height: 7px;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      overflow: visible;
+    }
+
+    .cal-chip-dot {
+      display: block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+
+    .cal-chip-text {
+      display: none;
+    }
+
+    .cal-chip-more {
+      max-width: 26px;
+      flex: 0 0 auto;
+      height: 7px;
+      padding: 0;
+      font-size: 7px;
+      line-height: 7px;
+      white-space: nowrap;
+    }
+  }
+
   .cal-right-col {
     flex: 1 1 0;
   }
@@ -1608,6 +1668,29 @@
   .news-date-tag,
   .news-updated {
     font-size: 10px;
+  }
+
+  .news-page-nav {
+    margin-left: 4px;
+  }
+
+  .news-page-button {
+    width: 23px;
+    height: 23px;
+    font-size: 17px;
+  }
+
+  .news-page-count {
+    min-width: 30px;
+    margin: 0 2px;
+    font-size: 9px;
+  }
+
+  .news-autoplay-toggle {
+    min-height: 23px;
+    margin-left: 3px;
+    padding: 0 4px;
+    font-size: 8px;
   }
 
   .news-header-center {
@@ -2143,6 +2226,29 @@
   .news-date-tag,
   .news-updated {
     font-size: 8px;
+  }
+
+  .news-page-nav {
+    margin-left: 3px;
+  }
+
+  .news-page-button {
+    width: 20px;
+    height: 20px;
+    font-size: 15px;
+  }
+
+  .news-page-count {
+    min-width: 26px;
+    margin: 0 1px;
+    font-size: 8px;
+  }
+
+  .news-autoplay-toggle {
+    min-height: 20px;
+    margin-left: 2px;
+    padding: 0 3px;
+    font-size: 7px;
   }
 
   .news-header-center {

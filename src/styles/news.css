@@ -85,8 +85,49 @@
 
 .news-header-right {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   min-width: 0;
+}
+
+.news-page-nav {
+  display: flex;
+  align-items: center;
+  margin-left: 12px;
+}
+
+.news-page-button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(226, 236, 252, 0.18);
+  border-radius: 8px;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.news-page-count {
+  min-width: 42px;
+  margin: 0 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.news-autoplay-toggle {
+  min-height: 30px;
+  margin-left: 8px;
+  padding: 0 9px;
+  border: 1px solid rgba(226, 236, 252, 0.18);
+  border-radius: 8px;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .news-updated {
@@ -174,7 +215,7 @@
   color: #ffffff;
 }
 
-/* Vertical story rail within each feed page. */
+/* Each feed page shows its stories together in a scrollable card grid. */
 .news-list {
   flex: 1;
   min-width: 0;
@@ -191,14 +232,15 @@
 }
 
 .news-list-track {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-gap: 8px;
+  align-content: start;
   align-items: stretch;
   list-style: none;
   width: 100%;
-  min-height: 100%;
   margin: 0;
-  padding: 0;
+  padding: 0 0 8px;
 }
 
 .news-item {
@@ -206,17 +248,17 @@
   flex: 0 0 auto;
   flex-direction: row;
   align-items: center;
-  min-height: 90px;
+  min-height: 112px;
   min-width: 0;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--divider-line);
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--divider-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.news-item:last-child {
-  border-bottom: none;
-}
 
 .news-item:active {
   opacity: 0.7;

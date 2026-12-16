@@ -50,7 +50,7 @@ var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
 var LIGHT_TEMPLATE_STORAGE_KEY = 'glance:lightTemplate:v1';
 var AUTH_ACCOUNT_STORAGE_KEY = 'glance:authAccount:v1';
-// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, streams, Xtream
+// Default slide order (top to bottom): weather, stocks, calendar, world, photos, streams, Xtream, news
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
 var STREAMS_SLIDE = 6;
@@ -63,7 +63,7 @@ interface ResolvedRotationStep {
   seconds: number;
 }
 
-var DEFAULT_SECTION_ORDER: number[] = [0, 1, 2, 3, NEWS_SLIDE, PHOTOS_SLIDE, STREAMS_SLIDE, XTREAM_SLIDE];
+var DEFAULT_SECTION_ORDER: number[] = [0, 1, 2, 3, PHOTOS_SLIDE, STREAMS_SLIDE, XTREAM_SLIDE, NEWS_SLIDE];
 
 var DEFAULT_ROTATION_SCHEDULE: ResolvedRotationStep[] = [
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
@@ -75,9 +75,9 @@ var DEFAULT_ROTATION_SCHEDULE: ResolvedRotationStep[] = [
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
   { slide: 3, seconds: 30 }, // world
   { slide: PHOTOS_SLIDE, seconds: 60 }, // photos
-  { slide: NEWS_SLIDE, seconds: 30 }, // news
   { slide: STREAMS_SLIDE, seconds: 30 }, // M3UPT live-stream matrix
   { slide: XTREAM_SLIDE, seconds: 30 }, // Xtream live TV and EPG
+  { slide: NEWS_SLIDE, seconds: 30 }, // news
 ];
 
 function slideNameToIndex(name: string): number {
@@ -1587,6 +1587,7 @@ function DashboardShell(props: DashboardShellProps) {
             (isMultiCityGrid ? ' weather-slide-multi' : '')
           }
           aria-hidden={activeSlide !== 0}
+          style={{ order: sectionOrder.indexOf(0) }}
         >
           <AtmosphereCanvas
             minutesSinceMidnight={canvasMinutes}
@@ -1693,7 +1694,7 @@ function DashboardShell(props: DashboardShellProps) {
 
         {/* Slide 1: Stocks Dashboard */}
         {enabledSlides[1] ? (
-        <section class="carousel-slide" aria-hidden={activeSlide !== 1}>
+        <section class="carousel-slide" aria-hidden={activeSlide !== 1} style={{ order: sectionOrder.indexOf(1) }}>
           <StocksDashboard
             isActive={activeSlide === 1 && !ambientVisible}
             slideShowActive={autoRotate && !isRotatePaused && !carouselHold}
@@ -1722,7 +1723,7 @@ function DashboardShell(props: DashboardShellProps) {
         ) : null}
         {/* Slide 2: Calendar Dashboard */}
         {enabledSlides[2] ? (
-        <section class="carousel-slide" aria-hidden={activeSlide !== 2}>
+        <section class="carousel-slide" aria-hidden={activeSlide !== 2} style={{ order: sectionOrder.indexOf(2) }}>
           <CalendarDashboard
             isActive={activeSlide === 2 && !ambientVisible}
             preload={preloadReady && !ambientVisible}
@@ -1751,7 +1752,7 @@ function DashboardShell(props: DashboardShellProps) {
         ) : null}
         {/* Slide 3: World Day/Night Map & FX */}
         {enabledSlides[3] ? (
-        <section class="carousel-slide" aria-hidden={activeSlide !== 3}>
+        <section class="carousel-slide" aria-hidden={activeSlide !== 3} style={{ order: sectionOrder.indexOf(3) }}>
           <WorldDashboard
             isActive={activeSlide === 3 && !ambientVisible}
             preload={preloadReady && !ambientVisible}
@@ -1772,13 +1773,13 @@ function DashboardShell(props: DashboardShellProps) {
         ) : null}
         {/* Slide 4: Headlines (configurable RSS feeds) */}
         {enabledSlides[NEWS_SLIDE] ? (
-        <section class="carousel-slide" aria-hidden={activeSlide !== NEWS_SLIDE}>
+        <section class="carousel-slide" aria-hidden={activeSlide !== NEWS_SLIDE} style={{ order: sectionOrder.indexOf(NEWS_SLIDE) }}>
           <NewsDashboard
             isActive={activeSlide === NEWS_SLIDE && !ambientVisible}
             preload={preloadReady && !ambientVisible}
             nowMs={nowMs}
             isRefreshing={isRefreshing}
-            autoScroll={autoRotate && !isRotatePaused && !carouselHold}
+            rotationPaused={isRotatePaused || carouselHold}
             onRefresh={handleRefresh}
             onUnauthorized={props.onUnauthorized}
           />
@@ -1786,7 +1787,7 @@ function DashboardShell(props: DashboardShellProps) {
         ) : null}
         {/* Slide 5: Photos Frame */}
         {enabledSlides[PHOTOS_SLIDE] ? (
-        <section class="carousel-slide" aria-hidden={activeSlide !== PHOTOS_SLIDE}>
+        <section class="carousel-slide" aria-hidden={activeSlide !== PHOTOS_SLIDE} style={{ order: sectionOrder.indexOf(PHOTOS_SLIDE) }}>
           <PhotosDashboard
             isActive={activeSlide === PHOTOS_SLIDE && !ambientVisible}
             paused={isRotatePaused || carouselHold}
@@ -1809,7 +1810,7 @@ function DashboardShell(props: DashboardShellProps) {
         ) : null}
         {/* Slide 6: Live HLS stream matrix */}
         {enabledSlides[STREAMS_SLIDE] ? (
-        <section class="carousel-slide" aria-hidden={activeSlide !== STREAMS_SLIDE}>
+        <section class="carousel-slide" aria-hidden={activeSlide !== STREAMS_SLIDE} style={{ order: sectionOrder.indexOf(STREAMS_SLIDE) }}>
           <LiveStreamsDashboard
             isActive={activeSlide === STREAMS_SLIDE && !ambientVisible}
             slideIntervalSeconds={streamsSlideSeconds}
@@ -1819,7 +1820,7 @@ function DashboardShell(props: DashboardShellProps) {
         </section>
         ) : null}
         {enabledSlides[XTREAM_SLIDE] ? (
-        <section class="carousel-slide" aria-hidden={activeSlide !== XTREAM_SLIDE}>
+        <section class="carousel-slide" aria-hidden={activeSlide !== XTREAM_SLIDE} style={{ order: sectionOrder.indexOf(XTREAM_SLIDE) }}>
           <XtreamDashboard
             isActive={activeSlide === XTREAM_SLIDE && !ambientVisible}
             onUnauthorized={props.onUnauthorized}

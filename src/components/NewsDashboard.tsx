@@ -6,6 +6,7 @@ import { QRCode } from './QRCode';
 import { TopControls } from './TopControls';
 
 export var NEWS_STORAGE_KEY = 'glance:lastNews:v2';
+var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
 var NEWS_POLL_MS = 15 * 60 * 1000;
 var POPOVER_AUTO_CLOSE_MS = 90 * 1000;
 
@@ -19,7 +20,7 @@ interface NewsDashboardProps {
   preload?: boolean;
   nowMs: number;
   isRefreshing: boolean;
-  autoScroll: boolean;
+  rotationPaused?: boolean;
   onRefresh: () => void;
   onUnauthorized?: () => void;
 }
@@ -277,10 +278,18 @@ export function NewsDashboard(props: NewsDashboardProps) {
 
   var feeds: NewsFeed[] = data ? data.feeds : [];
   var feedPagesRef = useRef<HTMLDivElement | null>(null);
+  var _feedPageState = useState(0);
+  var feedPageIndex = _feedPageState[0];
+  var setFeedPageIndex = _feedPageState[1];
+  var _feedRotationState = useState<boolean>(function () {
+    return readStorageJSON<boolean>(NEWS_AUTO_ROTATE_KEY) === false;
+  });
+  var feedRotationPaused = _feedRotationState[0];
+  var setFeedRotationPaused = _feedRotationState[1];
   useEffect(
     function () {
       var pages = feedPagesRef.current;
-      if (!props.isActive || !props.autoScroll || !pages || feeds.length < 2) return;
+      if (!props.isActive || props.rotationPaused || feedRotationPaused || !pages || feeds.length < 2) return;
       var rail = pages;
       var timer = window.setInterval(function () {
         if (rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 2) {
@@ -291,8 +300,16 @@ export function NewsDashboard(props: NewsDashboardProps) {
       }, 8000);
       return function () { window.clearInterval(timer); };
     },
-    [props.isActive, props.autoScroll, feeds.length]
+    [props.isActive, props.rotationPaused, feedRotationPaused, feeds.length]
   );
+  function navigateFeedPage(delta: number) {
+    var rail = feedPagesRef.current;
+    if (!rail || feeds.length < 2) return;
+    var nextIndex = (feedPageIndex + delta + feeds.length) % feeds.length;
+    setFeedPageIndex(nextIndex);
+    rail.scrollTo({ left: nextIndex * rail.clientWidth, behavior: 'smooth' });
+  }
+
   var nowMs = props.nowMs;
   var dateLabel = data ? formatHeaderDate(data.date) : '';
   var notConfigured = Boolean(data && !data.configured);
@@ -321,6 +338,29 @@ export function NewsDashboard(props: NewsDashboardProps) {
                 Updated {formatTimeAgo(new Date(data.fetchedAt).getTime(), nowMs)}
               </span>
             ) : null}
+            {feeds.length > 1 ? (
+              <div class="news-page-nav" aria-label="Navigate news feeds">
+                <button type="button" class="news-page-button" onClick={function () { navigateFeedPage(-1); }} aria-label="Previous feed">‹</button>
+                <span class="news-page-count">{String(feedPageIndex + 1)} / {String(feeds.length)}</span>
+                <button type="button" class="news-page-button" onClick={function () { navigateFeedPage(1); }} aria-label="Next feed">›</button>
+              </div>
+            ) : null}
+            {feeds.length > 1 ? (
+              <button
+                type="button"
+                class="news-autoplay-toggle"
+                onClick={function () {
+                  var paused = !feedRotationPaused;
+                  setFeedRotationPaused(paused);
+                  writeStorageJSON(NEWS_AUTO_ROTATE_KEY, !paused);
+                }}
+                aria-label={feedRotationPaused ? 'Auto-rotate feeds' : 'Pause feed rotation'}
+                title={feedRotationPaused ? 'Auto-rotate feeds' : 'Pause feed rotation'}
+                aria-pressed={!feedRotationPaused}
+              >
+                {feedRotationPaused ? 'Auto-rotate' : 'Pause rotation'}
+              </button>
+            ) : null}
           </div>
         </header>
 
@@ -337,7 +377,15 @@ export function NewsDashboard(props: NewsDashboardProps) {
             <div class="news-setup-hint">{loadError ? 'Unavailable · ' + loadError : 'Loading…'}</div>
           </div>
         ) : (
-          <div ref={feedPagesRef} class="news-grid" aria-label="News feeds">
+          <div
+            ref={feedPagesRef}
+            class="news-grid"
+            aria-label="News feeds"
+            onScroll={function (event) {
+              var rail = event.currentTarget as HTMLDivElement;
+              if (rail.clientWidth > 0) setFeedPageIndex(Math.round(rail.scrollLeft / rail.clientWidth));
+            }}
+          >
             {feeds.map(function (feed, feedIdx) {
               var accent = FEED_ACCENTS[feedIdx % FEED_ACCENTS.length];
               return (
