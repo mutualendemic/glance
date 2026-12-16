@@ -102,7 +102,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
       >
         {item.imageUrl ? <img class="news-item-image" src={item.imageUrl} alt="" aria-hidden="true" /> : null}
         <div class="news-item-main">
-          <div class="news-item-title">{item.title}</div>
+          <div class="news-item-title" title={item.title}>{item.title}</div>
           {item.summary ? <div class="news-item-summary news-clamp-2">{item.summary}</div> : null}
           <div class="news-item-meta">
             {item.publishedMs ? <span>{formatTimeAgo(item.publishedMs, props.nowMs)}</span> : null}
@@ -120,7 +120,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
         <span class="news-badge" style={{ backgroundColor: props.accent }}>
           {(props.feed.name || '?').charAt(0).toUpperCase()}
         </span>
-        <span class="news-card-title">{props.feed.name}</span>
+        <span class="news-card-title" title={props.feed.name}>{props.feed.name}</span>
       </div>
       {items.length === 0 ? (
         <div class="news-empty">{props.feed.error ? translate('Unavailable') + ' · ' + props.feed.error : translate('No items')}</div>
@@ -421,7 +421,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
                       aria-pressed={index === feedPageIndex}
                     >
                       <span class="news-feed-grid-dot" style={{ backgroundColor: accent }} />
-                      <span>{feed.name}</span>
+                      <span title={feed.name}>{feed.name}</span>
                     </button>
                   );
                 })}

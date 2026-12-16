@@ -186,7 +186,10 @@
 }
 
 .news-feed-grid-button span:last-child {
+  display: block;
+  flex: 1;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -265,9 +268,11 @@
   flex: 0 0 auto;
   flex-direction: row;
   align-items: center;
+  min-width: 0;
   min-height: 34px;
   margin: 0 0 8px;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .news-card-title {
@@ -276,6 +281,10 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .news-badge {
@@ -363,6 +372,7 @@
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.035);
   cursor: pointer;
+  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -394,6 +404,10 @@
   overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .news-item-zh .news-item-title {
@@ -417,6 +431,7 @@
 
 .news-item-meta {
   display: flex;
+  min-width: 0;
   flex-direction: row;
   align-items: center;
   margin-top: 3px;
