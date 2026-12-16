@@ -1,7 +1,20 @@
 import type { CalendarEvent, CalendarTrip, TimeFormat } from '../types';
 import { MONTHS_SHORT, formatHourMinute, pad2 } from './time';
+import { detectLanguage, translate } from './i18n';
 
 export var WEEKDAYS_MON_START = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+function updateCalendarNames() {
+  var locale = detectLanguage();
+  var names: string[] = [];
+  for (var i = 0; i < 7; i++) {
+    var date = new Date(Date.UTC(2023, 0, 2 + i));
+    names.push(new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(date).replace('.', '').toUpperCase());
+  }
+  WEEKDAYS_MON_START.splice(0, WEEKDAYS_MON_START.length, ...names);
+}
+updateCalendarNames();
+if (typeof window !== 'undefined') window.addEventListener('glance-language-change', updateCalendarNames);
 
 export interface CalendarDayCell {
   year: number;
@@ -425,7 +438,7 @@ function formatHHMM(hhmm: string | undefined, timeFormat: TimeFormat): string {
 }
 
 export function formatEventTimeRange(ev: CalendarEvent, timeFormat: TimeFormat): string {
-  if (ev.allDay) return 'All Day';
+  if (ev.allDay) return translate('All Day');
   var start = formatHHMM(ev.startTime, timeFormat);
   var end = formatHHMM(ev.endTime, timeFormat);
   if (!end || end === start) return start;
@@ -460,8 +473,8 @@ export function formatTripCountdown(
     var dayNum = -daysUntil + 1;
     var badge =
       trip.days > 1
-        ? 'Day ' + String(dayNum) + '/' + String(trip.days)
-        : 'Today';
+        ? translate('Day') + ' ' + String(dayNum) + '/' + String(trip.days)
+        : translate('Today');
     return {
       badge: badge,
       dateLabel: '',
@@ -471,7 +484,7 @@ export function formatTripCountdown(
   }
   if (daysUntil === 0) {
     return {
-      badge: 'Today',
+      badge: translate('Today'),
       dateLabel: '',
       isOngoing: true,
       isSoon: true,
@@ -479,14 +492,16 @@ export function formatTripCountdown(
   }
   if (daysUntil === 1) {
     return {
-      badge: 'Tomorrow',
+      badge: translate('Tomorrow'),
       dateLabel: '',
       isOngoing: false,
       isSoon: true,
     };
   }
   return {
-    badge: 'In ' + String(daysUntil) + 'd',
+    badge: detectLanguage() === 'pt-PT'
+      ? 'Em ' + String(daysUntil) + ' d'
+      : 'In ' + String(daysUntil) + 'd',
     dateLabel: dateLabel,
     isOngoing: false,
     isSoon: daysUntil <= 7,
@@ -525,12 +540,12 @@ export function getNextUpcomingHoliday(
 }
 
 export function formatRelativeDayLabel(selectedKey: string, todayKey: string): string {
-  if (selectedKey === todayKey) return 'Today';
+  if (selectedKey === todayKey) return translate('Today');
   var diffDays = diffDateKeys(todayKey, selectedKey);
-  if (diffDays === 1) return 'Tomorrow';
-  if (diffDays === -1) return 'Yesterday';
-  if (diffDays > 1 && diffDays <= 30) return 'In ' + String(diffDays) + 'd';
-  if (diffDays < -1 && diffDays >= -30) return String(-diffDays) + 'd ago';
+  if (diffDays === 1) return translate('Tomorrow');
+  if (diffDays === -1) return translate('Yesterday');
+  if (diffDays > 1 && diffDays <= 30) return detectLanguage() === 'pt-PT' ? 'Em ' + String(diffDays) + ' d' : 'In ' + String(diffDays) + 'd';
+  if (diffDays < -1 && diffDays >= -30) return detectLanguage() === 'pt-PT' ? 'Há ' + String(-diffDays) + ' d' : String(-diffDays) + 'd ago';
   return '';
 }
 

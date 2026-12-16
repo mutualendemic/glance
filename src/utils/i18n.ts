@@ -70,7 +70,7 @@ const translations: Record<string, Record<string, string>> = {
     'Thunderstorm active': 'Trovoada activa',     'Cloud cover': 'Nebulosidade',
 
 
-        'Public holidays': 'Feriados',
+        'Public holidays': 'Feriados', 'Offline': 'Offline', 'Holidays': 'Feriados', 'Local': 'Local', 'Public holiday data is temporarily unavailable. Check your connection and retry.': 'Os dados dos feriados estão temporariamente indisponíveis. Verifique a ligação e tente novamente.', 'more': 'mais', 'Day': 'Dia', 'Holiday': 'Feriado', 'NOW': 'AGORA', 'Clear day': 'Dia livre', 'No events scheduled': 'Sem eventos programados', 'In': 'Em', 'left': 'restantes', 'events': 'eventos',
 
   },
   'en-GB': {
@@ -95,34 +95,108 @@ export function getLanguagePreference(): AppLanguage | 'auto' {
   const value = localStorage.getItem(KEY);
   return value === 'pt-PT' || value === 'en-GB' ? value : 'auto';
 }
-export function translate(text: string, language = detectLanguage()): string {
-  const direct = translations[language][text];
-  if (direct) return direct;
-  // Allow switching languages without reloading: recognise strings previously translated by this module.
-  const otherLanguage: AppLanguage = language === 'pt-PT' ? 'en-GB' : 'pt-PT';
-  const other = translations[otherLanguage];
+const INLINE_WORDS = new Set(['Rain', 'Snow', 'Storms', 'tomorrow', 'Windy', 'Breezy', 'Muggy', 'Dry', 'High', 'Low', 'Good', 'Moderate', 'Sensitive', 'Unhealthy', 'Hazardous', 'Crisp', 'Comfy', 'Mild', 'Humid', 'Extreme', 'Clear', 'Foggy', 'Overcast', 'Sun', 'Moon', 'Live', 'Loading', 'Error', 'Unavailable']);
+
+type InlineEntry = { pattern: string; replacement: string };
+type TranslationIndex = {
+  values: Set<string>;
+  restore: Map<string, string>;
+  inline: InlineEntry[];
+};
+
+const indexCache = new Map<AppLanguage, TranslationIndex>();
+
+function isWordChar(char: string | undefined): boolean {
+  return !!char && /[\p{L}\p{N}]/u.test(char);
+}
+
+// Replace whole words only, so short labels such as 'In' never bite into larger words.
+function replaceStandalone(text: string, pattern: string, replacement: string): string {
+  if (!pattern) return text;
+  let output = '';
+  let cursor = 0;
+  while (cursor < text.length) {
+    const at = text.indexOf(pattern, cursor);
+    if (at < 0) {
+      output += text.slice(cursor);
+      break;
+    }
+    const startsWord = isWordChar(pattern[0]);
+    const endsWord = isWordChar(pattern[pattern.length - 1]);
+    const before = at > 0 ? text[at - 1] : '';
+    const after = at + pattern.length < text.length ? text[at + pattern.length] : '';
+    if ((!startsWord || !isWordChar(before)) && (!endsWord || !isWordChar(after))) {
+      output += text.slice(cursor, at) + replacement;
+      cursor = at + pattern.length;
+    } else {
+      output += text.slice(cursor, at + 1);
+      cursor = at + 1;
+    }
+  }
+  return output;
+}
+
+function buildIndex(language: AppLanguage): TranslationIndex {
+  const table = translations[language];
+  const other = translations[language === 'pt-PT' ? 'en-GB' : 'pt-PT'];
+  const values = new Set<string>();
+  const restore = new Map<string, string>();
+  for (const source of Object.keys(table)) {
+    const value = table[source];
+    if (value) values.add(value);
+  }
+  // Recognise text already translated by the other language so switching needs no reload.
   for (const source of Object.keys(other)) {
-    if (other[source] === text) return translations[language][source] || source;
+    const value = other[source];
+    if (!value) continue;
+    const restored = table[source] || source;
+    if (!restore.has(value)) restore.set(value, restored);
   }
-  if (language === 'en-GB') {
-    let result = text;
-    const inlineWords = new Set(['Rain', 'Snow', 'Storms', 'tomorrow', 'Windy', 'Breezy', 'Muggy', 'Dry', 'High', 'Low', 'Good', 'Moderate', 'Sensitive', 'Unhealthy', 'Hazardous', 'Crisp', 'Comfy', 'Mild', 'Humid', 'Extreme', 'Clear', 'Foggy', 'Overcast', 'Sun', 'Moon', 'Live', 'Loading', 'Error', 'Unavailable']);
-    const sources = Object.keys(translations['pt-PT']).filter((source) => source.indexOf(' ') >= 0 || inlineWords.has(source)).sort((a, b) => translations['pt-PT'][b].length - translations['pt-PT'][a].length);
-    for (const source of sources) {
-      const translated = translations['pt-PT'][source];
-      if (translated && result.indexOf(translated) >= 0) result = result.split(translated).join(source);
+  const inline: InlineEntry[] = [];
+  for (const source of Object.keys(translations['pt-PT'])) {
+    if (source.indexOf(' ') < 0 && !INLINE_WORDS.has(source)) continue;
+    const portuguese = translations['pt-PT'][source];
+    if (!portuguese) continue;
+    if (language === 'pt-PT') {
+      if (portuguese !== source) inline.push({ pattern: source, replacement: portuguese });
+    } else if (source !== portuguese) {
+      inline.push({ pattern: portuguese, replacement: table[source] || source });
     }
-    if (result !== text) return result;
   }
-  if (language === 'pt-PT') {
-    let result = text;
-    const inlineWords = new Set(['Rain', 'Snow', 'Storms', 'tomorrow', 'Windy', 'Breezy', 'Muggy', 'Dry', 'High', 'Low', 'Good', 'Moderate', 'Sensitive', 'Unhealthy', 'Hazardous', 'Crisp', 'Comfy', 'Mild', 'Humid', 'Extreme', 'Clear', 'Foggy', 'Overcast', 'Sun', 'Moon', 'Live', 'Loading', 'Error', 'Unavailable']);
-    const entries = Object.keys(translations['pt-PT']).filter((source) => source.indexOf(' ') >= 0 || inlineWords.has(source)).sort((a, b) => b.length - a.length);
-    for (const source of entries) {
-      if (result.indexOf(source) >= 0) result = result.split(source).join(translations['pt-PT'][source]);
-    }
-    if (result !== text) return result;
+  inline.sort((a, b) => b.pattern.length - a.pattern.length);
+  const index: TranslationIndex = { values, restore, inline };
+  indexCache.set(language, index);
+  return index;
+}
+
+function getIndex(language: AppLanguage): TranslationIndex {
+  return indexCache.get(language) || buildIndex(language);
+}
+
+function translateInline(text: string, language: AppLanguage): string {
+  const index = getIndex(language);
+  let result = text;
+  for (const entry of index.inline) {
+    if (result.indexOf(entry.pattern) < 0) continue;
+    // Never expand text that already carries the translation: '1 evento' must not become '1 eventoo'.
+    if (entry.replacement.indexOf(entry.pattern) === 0 && result.indexOf(entry.replacement) >= 0) continue;
+    result = replaceStandalone(result, entry.pattern, entry.replacement);
   }
+  return result;
+}
+
+export function translate(text: string, language = detectLanguage()): string {
+  const table = translations[language];
+  const direct = table[text];
+  if (direct) return direct;
+  const index = getIndex(language);
+  // Switching languages without reloading: recognise strings previously translated by this module.
+  const restored = index.restore.get(text);
+  if (restored) return restored;
+  // Text that is already a translation must stay untouched, otherwise substring rules feed on themselves.
+  if (index.values.has(text)) return text;
+  const inline = translateInline(text, language);
+  if (inline !== text) return inline;
   if (language === 'en-GB') {
     return text.replace(/\b(color|colors|colored|coloring)\b/gi, function (word) { return word.replace(/color/i, function (part) { return part === part.toUpperCase() ? 'COLOUR' : part[0] === part[0].toUpperCase() ? 'Colour' : 'colour'; }); })
       .replace(/\b(center|centers|centered|centering)\b/gi, function (word) { return word.replace(/center/i, function (part) { return part === part.toUpperCase() ? 'CENTRE' : part[0] === part[0].toUpperCase() ? 'Centre' : 'centre'; }); })
@@ -132,6 +206,7 @@ export function translate(text: string, language = detectLanguage()): string {
   }
   return text;
 }
+
 export function useLanguage(): AppLanguage {
   const [language, setLanguage] = useState<AppLanguage>(detectLanguage);
   useEffect(() => {
@@ -150,6 +225,8 @@ export function installTranslations() {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node: Node | null;
     while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (parent && parent.closest('[data-no-translate="true"]')) continue;
       const value = node.nodeValue || '';
       const trimmed = value.trim();
       const result = translate(trimmed, language);

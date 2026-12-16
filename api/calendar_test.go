@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+func TestCleanICSDisplayTextCollapsesRepeatedCharacters(t *testing.T) {
+	if got := cleanICSDisplayText("Evento ooooo"); got != "Evento o" {
+		t.Fatalf("unexpected cleaned title %q", got)
+	}
+}
+
 func TestPublicHolidayCalendarColorIsSharedPerCountry(t *testing.T) {
 	countries := []string{"PT", "GB"}
 	ptColor := publicHolidayCalendarColor("PT", countries)

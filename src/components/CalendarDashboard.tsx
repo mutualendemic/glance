@@ -18,6 +18,7 @@ import {
   WEEKDAYS_LONG as WEEKDAYS_FULL,
 } from '../utils/time';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
+import { detectLanguage, translate } from '../utils/i18n';
 
 type MonthModel = {
   year: number;
@@ -92,6 +93,7 @@ class MonthPanel extends Component<MonthPanelProps> {
                           props.onSelect(cell.year, cell.month, cell.dateKey);
                         }}
                         onKeyDown={function (evKey: KeyboardEvent) {
+                          if (evKey.repeat) return;
                           if (evKey.key === 'Enter' || evKey.key === ' ') {
                             evKey.preventDefault();
                             props.onSelect(cell.year, cell.month, cell.dateKey);
@@ -131,16 +133,17 @@ class MonthPanel extends Component<MonthPanelProps> {
                                 }
                               >
                                 <span
+                                  data-no-translate="true"
                                   class="cal-chip-text"
                                   style={item.isHoliday ? { color: chipColor } : undefined}
                                 >
-                                  {item.title}
+                                  {cleanCalendarDisplayText(item.title)}
                                 </span>
                               </div>
                             );
                           })}
                           {extraCount > 0 ? (
-                            <div class="cal-chip-more">+{extraCount} more</div>
+                            <div class="cal-chip-more">+{extraCount} {translate('more')}</div>
                           ) : null}
                         </div>
                       </div>
@@ -168,6 +171,15 @@ function calendarColorWithAlpha(hex: string, alpha: number): string {
 
 function holidayColor(event: CalendarEvent): string {
   return event.color || '#fbbf24';
+}
+
+function cleanCalendarDisplayText(value: string | undefined): string {
+  if (!value) return '';
+  return String(value)
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/(.)\1{3,}/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 // Demo mode (?demo=calendar): the API serves generated sample calendars
@@ -350,7 +362,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
       })
       .catch(function (err) {
         if (seq !== reqSeqRef.current) return null;
-        setLoadError(err && err.message ? String(err.message) : 'Network error');
+        setLoadError(err && err.message ? String(err.message) : translate('Network error'));
         setIsLoading(false);
         return null;
       });
@@ -857,7 +869,9 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
           event: evCand,
           isNow: inProgress,
           isSoon: !inProgress && diffMin <= 30,
-          badge: inProgress ? durLabel + ' left' : 'In ' + durLabel,
+          badge: inProgress
+            ? (detectLanguage() === 'pt-PT' ? durLabel + ' restantes' : durLabel + ' left')
+            : (detectLanguage() === 'pt-PT' ? 'Em ' + durLabel : 'In ' + durLabel),
         };
         break;
       }
@@ -995,7 +1009,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                 onClick={jumpToToday}
                 title="Jump to today"
               >
-                Today
+                {translate('Today')}
               </button>
               <button
                 type="button"
@@ -1081,7 +1095,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
 
           <div class="cal-header-right">
             {loadError ? (
-              <span class="cal-status-pill cal-status-warn">Offline ({loadError})</span>
+              <span class="cal-status-pill cal-status-warn">{translate('Offline')} ({loadError})</span>
             ) : nextTrip && nextTripInfo ? (
               <button
                 type="button"
@@ -1161,13 +1175,13 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                 ) : null}
               </button>
             ) : !isConfigured ? (
-              <span class="cal-status-pill">Holidays · Local</span>
+              <span class="cal-status-pill">{translate('Holidays')} · {translate('Local')}</span>
             ) : null}
           </div>
         </header>
 
         {data && data.warnings && data.warnings.some(function (warning) { return /public holidays:/i.test(warning); }) ? (
-          <div class="cal-holiday-warning" role="status">Public holiday data is temporarily unavailable. Check your connection and retry.</div>
+          <div class="cal-holiday-warning" role="status">{translate('Public holiday data is temporarily unavailable. Check your connection and retry.')}</div>
         ) : null}
 
         {/* Main Split Body: Left Month Grid (~60%) + Right Selected Day Agenda & Calendar Toggles (~40%) */}
@@ -1245,16 +1259,24 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                 </div>
 
                 <div class="cal-day-date-title">
-                  {MONTHS_SHORT[selParts.month - 1]} {selParts.day}, {selParts.year}
+                  {detectLanguage() === 'pt-PT'
+                    ? String(selParts.day) + ' de ' + MONTHS_SHORT[selParts.month - 1] + ' de ' + String(selParts.year)
+                    : MONTHS_SHORT[selParts.month - 1] + ' ' + String(selParts.day) + ', ' + String(selParts.year)}
                 </div>
 
                 <div class="cal-day-sub-row">
                   <span class="cal-day-count">
-                    {selEvents.length === 0
-                      ? 'No events'
-                      : selEvents.length === 1
-                        ? '1 event'
-                        : String(selEvents.length) + ' events'}
+                    {detectLanguage() === 'pt-PT'
+                      ? selEvents.length === 0
+                        ? 'Sem eventos'
+                        : selEvents.length === 1
+                          ? '1 evento'
+                          : String(selEvents.length) + ' eventos'
+                      : selEvents.length === 0
+                        ? 'No events'
+                        : selEvents.length === 1
+                          ? '1 event'
+                          : String(selEvents.length) + ' events'}
                   </span>
                 </div>
               </div>
@@ -1271,7 +1293,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                 >
                   <span class="cal-upnext-dot" aria-hidden="true" />
                   <span class="cal-upnext-badge">{upNextInfo.badge}</span>
-                  <span class="cal-upnext-title">{upNextInfo.event.title}</span>
+                  <span data-no-translate="true" class="cal-upnext-title">{cleanCalendarDisplayText(upNextInfo.event.title)}</span>
                 </div>
               ) : null}
 
@@ -1300,9 +1322,9 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                             class="cal-allday-badge"
                             style={ev.isHoliday ? { color: holidayColor(ev) } : undefined}
                           >
-                            {ev.isHoliday ? 'Holiday' : 'All Day'}
+                            {ev.isHoliday ? translate('Holiday') : translate('All Day')}
                           </span>
-                          <span class="cal-allday-title">{ev.title}</span>
+                          <span data-no-translate="true" class="cal-allday-title">{cleanCalendarDisplayText(ev.title)}</span>
                         </div>
                       );
                     })}
@@ -1341,14 +1363,14 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                             <span class="cal-event-time">
                               {formatEventTimeRange(ev, props.timeFormat)}
                             </span>
-                            {isNow ? <span class="cal-now-pill">NOW</span> : null}
+                            {isNow ? <span class="cal-now-pill">{translate('NOW')}</span> : null}
                             {multiCal && ev.calendarName ? (
                               <span class="cal-event-cal">{ev.calendarName}</span>
                             ) : null}
                           </div>
-                          <div class="cal-event-title">{ev.title}</div>
+                          <div data-no-translate="true" class="cal-event-title">{cleanCalendarDisplayText(ev.title)}</div>
                           {ev.location ? (
-                            <div class="cal-event-loc">{ev.location}</div>
+                            <div data-no-translate="true" class="cal-event-loc">{cleanCalendarDisplayText(ev.location)}</div>
                           ) : null}
                         </div>
                       );
@@ -1358,8 +1380,8 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
 
                 {selAllDay.length === 0 && selTimed.length === 0 ? (
                   <div class="cal-empty-day">
-                    <div class="cal-empty-title">Clear day</div>
-                    <div class="cal-empty-sub">No events scheduled</div>
+                    <div class="cal-empty-title">{translate('Clear day')}</div>
+                    <div class="cal-empty-sub">{translate('No events scheduled')}</div>
                   </div>
                 ) : null}
               </div>

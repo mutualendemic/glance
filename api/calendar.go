@@ -784,6 +784,30 @@ func parseICSPropAndParams(propPart string) (string, map[string]string) {
 	return name, params
 }
 
+func cleanICSDisplayText(s string) string {
+	s = strings.TrimSpace(s)
+	runes := []rune(s)
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(runes); i++ {
+		if runes[i] == '\n' || runes[i] == '\r' || runes[i] == '\t' {
+			b.WriteRune(' ')
+			continue
+		}
+		b.WriteRune(runes[i])
+		if i+1 < len(runes) && runes[i+1] == runes[i] {
+			runEnd := i + 1
+			for runEnd+1 < len(runes) && runes[runEnd+1] == runes[i] {
+				runEnd++
+			}
+			if runEnd-i+1 >= 4 {
+				i = runEnd
+			}
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
 func unescapeICSText(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -803,7 +827,7 @@ func unescapeICSText(s string) string {
 		}
 		b.WriteByte(s[i])
 	}
-	return strings.TrimSpace(b.String())
+	return cleanICSDisplayText(b.String())
 }
 
 func parseICSDateTime(val string, params map[string]string, defaultLoc *time.Location) (time.Time, bool, bool) {
