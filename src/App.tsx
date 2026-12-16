@@ -1685,7 +1685,7 @@ function DashboardShell(props: DashboardShellProps) {
         <section class="carousel-slide" aria-hidden={activeSlide !== 1}>
           <StocksDashboard
             isActive={activeSlide === 1 && !ambientVisible}
-            slideShowActive={autoRotate && !carouselHold}
+            slideShowActive={autoRotate && !isRotatePaused && !carouselHold}
             preload={preloadReady && !ambientVisible}
             timeFormat={timeFormat}
             cardMetric={stockMetric}
