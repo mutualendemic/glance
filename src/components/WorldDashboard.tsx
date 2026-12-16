@@ -50,6 +50,7 @@ import { getChineseLunarDate, getTodayParts } from '../utils/calendar';
 import { formatTemp, formatWind } from '../utils/weather';
 import { formatStockPct, getCurrencySymbol } from '../utils/stocks';
 import { readStorage, readStorageJSON, writeStorage, writeStorageJSON } from '../utils/storage';
+import { detectLanguage, translate } from '../utils/i18n';
 
 export var WORLD_STORAGE_KEY = 'glance:lastWorld:v1';
 var WORLD_HOME_LON_KEY = 'glance:homeLon:v1';
@@ -351,7 +352,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
         return json;
       })
       .catch(function (err) {
-        setLoadError(err && err.message ? String(err.message) : 'Network error');
+        setLoadError(err && err.message ? String(err.message) : translate('Network error'));
         setIsLoading(false);
         return null;
       });
@@ -700,7 +701,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
     var homeCity = cities.length > 0 ? cities[0] : null;
     var homeWeather = homeCity ? props.weatherById[homeCity.id] : undefined;
     var sunLines: string[] = [
-      'Subsolar ' + formatLatLon(sun.lat, sun.lon) + ' · Decl ' + formatDeclination(sun.lat),
+      translate('Subsolar') + ' ' + formatLatLon(sun.lat, sun.lon) + ' · ' + translate('Decl') + ' ' + formatDeclination(sun.lat),
     ];
     if (homeCity && homeWeather && homeWeather.sunrise && homeWeather.sunset) {
       var srStr = formatClockHHMM(homeWeather.sunrise, props.timeFormat);
@@ -717,7 +718,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
     activePopover = {
       x: sunPt.x,
       y: sunPt.y,
-      title: 'Sun',
+      title: translate('Sun'),
       lines: sunLines,
       stroke: 'rgba(253, 224, 71, 0.65)',
       textColor: '#fef08a',
@@ -727,14 +728,14 @@ export function WorldDashboard(props: WorldDashboardProps) {
     var todayParts = getTodayParts(props.nowMs);
     var lunar = getChineseLunarDate(todayParts.year, todayParts.month, todayParts.day);
     var lunarDayStr = lunar
-      ? 'Lunar Day ' + String(lunar.lunarDay) + ' (' + lunar.fullLabel.split(' · ')[0] + ')'
-      : 'Age ' + mInfo.ageDays.toFixed(1) + 'd';
+      ? translate('Lunar Day') + ' ' + String(lunar.lunarDay) + ' (' + lunar.fullLabel.split(' · ')[0] + ')'
+      : translate('Age') + ' ' + mInfo.ageDays.toFixed(1) + ' d';
     activePopover = {
       x: moonPt.x,
       y: moonPt.y,
-      title: mInfo.name + ' · ' + String(mInfo.illuminationPct) + '% lit',
+      title: mInfo.name + ' · ' + String(mInfo.illuminationPct) + '% ' + translate('lit'),
       lines: [
-        'Sublunar ' + formatLatLon(moon.lat, moon.lon) + ' · Decl ' + formatDeclination(moon.lat),
+        translate('Sublunar') + ' ' + formatLatLon(moon.lat, moon.lon) + ' · ' + translate('Decl') + ' ' + formatDeclination(moon.lat),
         lunarDayStr + ' · ' + mInfo.tideLabel,
       ],
       stroke: 'rgba(226, 232, 240, 0.58)',
@@ -750,7 +751,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
           ' km · ' +
           Math.round(issTrack.current.speedKmh).toLocaleString() +
           ' km/h · ' +
-          (issTrack.current.sunlit ? 'Sunlit' : 'Shadow'),
+          (issTrack.current.sunlit ? translate('Sunlit') : translate('Shadow')),
       ],
       stroke: 'rgba(232, 121, 249, 0.65)',
       textColor: '#fae8ff',
@@ -772,11 +773,11 @@ export function WorldDashboard(props: WorldDashboardProps) {
     if (selectedStorm.windKmh > 0) {
       var knots = Math.round(selectedStorm.windKmh / 1.852);
       windParts.push(
-        'Winds ' + formatWind(selectedStorm.windKmh, props.units) + ' (' + String(knots) + ' kt)'
+        translate('Winds') + ' ' + formatWind(selectedStorm.windKmh, props.units) + ' (' + String(knots) + ' kt)'
       );
     }
     if (selectedStorm.alertLevel) {
-      windParts.push(selectedStorm.alertLevel + ' alert');
+      windParts.push(translate(selectedStorm.alertLevel) + ' ' + translate('alert'));
     }
     if (windParts.length > 0) {
       stormLines.push(windParts.join(' · '));
@@ -805,7 +806,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
       lines: [
         '24h peak Kp ' +
           aurora.maxKp24h.toFixed(1) +
-          ' · Nightside reach ~' +
+          ' · ' + translate('Nightside reach') + ' ~'+
           String(auroraOval.equatorwardLat) +
           '°',
       ],
@@ -820,7 +821,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
       MAP_H,
       mapCenterLon
     );
-    var placeStr = selectedQuake.place || 'Earthquake';
+    var placeStr = selectedQuake.place || translate('Earthquake');
     if (placeStr.length > 42) {
       placeStr = placeStr.slice(0, 41) + '…';
     }
@@ -828,7 +829,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
       selectedQuake.aftershocks && selectedQuake.aftershocks > 0
         ? ' · +' +
           String(selectedQuake.aftershocks) +
-          (selectedQuake.aftershocks === 1 ? ' aftershock' : ' aftershocks')
+          (selectedQuake.aftershocks === 1 ? ' ' + translate('aftershock') : ' ' + translate('aftershocks'))
         : '';
     activePopover = {
       x: selQuakePt.x,
@@ -837,7 +838,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
       lines: [
         'M' +
           selectedQuake.mag.toFixed(1) +
-          ' · Depth ' +
+          ' · ' + translate('Depth') + ' '+
           String(Math.round(selectedQuake.depthKm)) +
           ' km · ' +
           formatTimeAgo(selectedQuake.timeMs, props.nowMs, true) +
@@ -851,7 +852,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
     var homeW = homeCity ? props.weatherById[homeCity.id] : undefined;
     var offsetLabel = '';
     if (selectedPin.isHome) {
-      offsetLabel = 'Home';
+      offsetLabel = translate('Home');
     } else if (
       selCityW &&
       homeW &&
@@ -860,7 +861,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
     ) {
       var diffMin = Math.round((selCityW.utcOffsetSeconds - homeW.utcOffsetSeconds) / 60);
       if (diffMin === 0) {
-        offsetLabel = 'Same time';
+        offsetLabel = translate('Same time');
       } else {
         var sign = diffMin > 0 ? '+' : '-';
         var absMin = Math.abs(diffMin);
@@ -883,10 +884,10 @@ export function WorldDashboard(props: WorldDashboardProps) {
         var nextEvent: string;
         var untilMin: number;
         if (nowMin >= srMin && nowMin < ssMin) {
-          nextEvent = 'Sunset';
+          nextEvent = translate('Sunset');
           untilMin = ssMin - nowMin;
         } else {
-          nextEvent = 'Sunrise';
+          nextEvent = translate('Sunrise');
           untilMin = nowMin < srMin ? srMin - nowMin : 1440 - nowMin + srMin;
         }
         var uH = Math.floor(untilMin / 60);
@@ -897,7 +898,9 @@ export function WorldDashboard(props: WorldDashboardProps) {
               ? String(uH) + 'h ' + String(uM) + 'm'
               : String(uH) + 'h'
             : String(Math.max(1, uM)) + 'm';
-        sunCountdown = nextEvent + ' in ' + durStr;
+        sunCountdown = detectLanguage() === 'pt-PT'
+          ? nextEvent + ' dentro de ' + durStr
+          : nextEvent + ' in ' + durStr;
       }
     }
 
@@ -1069,12 +1072,12 @@ export function WorldDashboard(props: WorldDashboardProps) {
         {/* Top Header */}
         <header class="world-header">
           <div class="world-header-left">
-            <h1 class="world-title">World</h1>
+            <h1 class="world-title">{translate('World')}</h1>
             <span class="world-utc-tag">{formatUTCClock(props.nowMs)}</span>
           </div>
 
           <div class="world-header-center">
-            <div class="top-controls world-controls" role="toolbar" aria-label="World map controls">
+            <div class="top-controls world-controls" role="toolbar" aria-label={translate('World map controls')}>
               <button
                 type="button"
                 class={
@@ -1086,8 +1089,8 @@ export function WorldDashboard(props: WorldDashboardProps) {
                   toggleLayer('arcs');
                 }}
                 aria-pressed={showArcs}
-                aria-label="Toggle flight routes"
-                title="Flight routes"
+                aria-label={translate('Toggle flight routes')}
+                title={translate('Flight routes')}
               >
                 <svg
                   width="14"
@@ -1115,8 +1118,8 @@ export function WorldDashboard(props: WorldDashboardProps) {
                   toggleLayer('celestial');
                 }}
                 aria-pressed={showCelestial}
-                aria-label="Toggle Sun and Moon markers"
-                title="Sun & Moon"
+                aria-label={translate('Toggle Sun and Moon markers')}
+                title={translate('Sun & Moon')}
               >
                 <svg
                   width="14"
@@ -1152,8 +1155,8 @@ export function WorldDashboard(props: WorldDashboardProps) {
                   toggleLayer('iss');
                 }}
                 aria-pressed={showISS}
-                aria-label="Toggle International Space Station and orbit"
-                title="ISS & orbit"
+                aria-label={translate('Toggle International Space Station and orbit')}
+                title={translate('ISS & orbit')}
               >
                 <svg
                   width="14"
@@ -1185,8 +1188,8 @@ export function WorldDashboard(props: WorldDashboardProps) {
                   toggleLayer('quakes');
                 }}
                 aria-pressed={showQuakes}
-                aria-label="Toggle recent earthquakes"
-                title="Earthquakes (M4.5+, 24h)"
+                aria-label={translate('Toggle recent earthquakes')}
+                title={translate('Earthquakes (M4.5+, 24h)')}
               >
                 <svg
                   width="14"
@@ -1214,8 +1217,8 @@ export function WorldDashboard(props: WorldDashboardProps) {
                   toggleLayer('aurora');
                 }}
                 aria-pressed={showAurora}
-                aria-label="Toggle Aurora Oval and geomagnetic Kp activity"
-                title="Aurora Oval"
+                aria-label={translate('Toggle Aurora Oval and geomagnetic Kp activity')}
+                title={translate('Aurora Oval')}
               >
                 <svg
                   width="14"
@@ -1246,8 +1249,8 @@ export function WorldDashboard(props: WorldDashboardProps) {
                   toggleLayer('storms');
                 }}
                 aria-pressed={showStorms}
-                aria-label="Toggle active tropical cyclones and hurricanes"
-                title="Tropical cyclones & hurricanes"
+                aria-label={translate('Toggle active tropical cyclones and hurricanes')}
+                title={translate('Tropical cyclones & hurricanes')}
               >
                 <svg
                   width="14"
@@ -1302,7 +1305,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
         <section
           ref={mapCardRef}
           class="world-map-card"
-          aria-label="Live day and night world map"
+          aria-label={translate('Live day and night world map')}
         >
           <svg
             class="world-map-svg"
@@ -2226,7 +2229,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
             (isCompactFX ? ' world-fx-row-compact' : '') +
             (isLoading && fxQuotes.length === 0 ? ' world-fx-loading' : '')
           }
-          aria-label="Live foreign exchange rates"
+          aria-label={translate('Live foreign exchange rates')}
         >
           {fxCards.map(function (fx) {
             var hasRate = !fx.unavailable && fx.rate > 0;
@@ -2258,7 +2261,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
                     </span>
                   ) : (
                     <span class="stock-pct-badge stock-pct-neutral">
-                      {loadError ? 'Offline' : '…'}
+                      {loadError ? translate('Offline') : '…'}
                     </span>
                   )}
                 </div>
@@ -2288,7 +2291,7 @@ export function WorldDashboard(props: WorldDashboardProps) {
                 </div>
 
                 <div class="world-fx-sub">
-                  {invHint || (loadError ? loadError : 'Loading live rate…')}
+                  {invHint || (loadError ? loadError : translate('Loading live rate…'))}
                 </div>
               </div>
             );

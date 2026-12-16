@@ -1,5 +1,6 @@
 import type { ISSOrbit } from '../types';
 import { pad2 } from './time';
+import { translate } from './i18n';
 
 var DEG2RAD = Math.PI / 180;
 var RAD2DEG = 180 / Math.PI;
@@ -416,24 +417,27 @@ export function describeMoonPhase(phase: number): MoonPhaseInfo {
   }
 
   return {
-    name: name,
+    name: translate(name),
     illuminationPct: illum,
     ageDays: ageDays,
-    tideLabel: tideLabel,
+    tideLabel: translate(tideLabel),
   };
 }
 
 export function getOceanBasin(lat: number, lon: number): string {
+  var basin: string;
   if (lat >= 0) {
-    if (lon >= 100 && lon <= 180) return 'West Pacific';
-    if (lon >= -180 && lon < -80) return 'East Pacific';
-    if (lon >= -100 && lon <= 20) return 'North Atlantic';
-    if (lon > 20 && lon < 100) return 'North Indian';
-    return 'Northern Hemisphere';
+    if (lon >= 100 && lon <= 180) basin = 'West Pacific';
+    else if (lon >= -180 && lon < -80) basin = 'East Pacific';
+    else if (lon >= -100 && lon <= 20) basin = 'North Atlantic';
+    else if (lon > 20 && lon < 100) basin = 'North Indian';
+    else basin = 'Northern Hemisphere';
+  } else {
+    if (lon >= 20 && lon < 135) basin = 'South Indian';
+    else if (lon >= 135 || lon < -70) basin = 'South Pacific';
+    else basin = 'South Atlantic';
   }
-  if (lon >= 20 && lon < 135) return 'South Indian';
-  if (lon >= 135 || lon < -70) return 'South Pacific';
-  return 'South Atlantic';
+  return translate(basin);
 }
 
 interface ISSPosition {
