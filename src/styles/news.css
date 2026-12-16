@@ -260,6 +260,9 @@
   font-weight: 500;
   line-height: 1.32;
   color: var(--text-primary);
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .news-item-zh .news-item-title {
@@ -404,10 +407,10 @@
 }
 
 .news-featured-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--text-primary);
   font-size: 16px;
   font-weight: 600;
