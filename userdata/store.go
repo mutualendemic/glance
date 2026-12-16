@@ -191,7 +191,7 @@ func DefaultSettings() Settings {
 	}
 	feeds := defaultFeeds()
 	if envFeeds := parseEnvFeeds(os.Getenv("NEWS_FEEDS")); len(envFeeds) > 0 {
-		feeds = envFeeds
+		feeds = includeDefaultBloomberg(envFeeds)
 	}
 	return Settings{
 		Units:             cfg.Units,
@@ -207,11 +207,22 @@ func DefaultSettings() Settings {
 	}
 }
 
+func includeDefaultBloomberg(feeds []FeedSource) []FeedSource {
+	const bloombergURL = "https://feeds.bloomberg.com/markets/news.rss"
+	for _, feed := range feeds {
+		if strings.EqualFold(strings.TrimSpace(feed.Name), "Bloomberg") || strings.EqualFold(strings.TrimSpace(feed.URL), bloombergURL) {
+			return feeds
+		}
+	}
+	return append(feeds, FeedSource{ID: "default-bloomberg", Name: "Bloomberg", URL: bloombergURL, Enabled: true})
+}
+
 func defaultFeeds() []FeedSource {
 	return []FeedSource{
 		{ID: "default-hacker-news", Name: "Hacker News", URL: "https://news.ycombinator.com/rss", Enabled: true},
 		{ID: "default-google-portugal", Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
 		{ID: "default-google-world", Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+		{ID: "default-bloomberg", Name: "Bloomberg", URL: "https://feeds.bloomberg.com/markets/news.rss", Enabled: true},
 	}
 }
 

@@ -19,6 +19,7 @@ interface NewsDashboardProps {
   preload?: boolean;
   nowMs: number;
   isRefreshing: boolean;
+  autoScroll: boolean;
   onRefresh: () => void;
   onUnauthorized?: () => void;
 }
@@ -63,36 +64,15 @@ function formatHeaderDate(dateKey: string): string {
 interface NewsFeedColumnProps {
   feed: NewsFeed;
   accent: string;
-  width: string;
   nowMs: number;
   isActive: boolean;
+  autoScroll: boolean;
   onSelect: (feed: NewsFeed, item: NewsItem, accent: string) => void;
 }
 
 function NewsFeedColumn(props: NewsFeedColumnProps) {
   var items = props.feed.items || [];
-  var _featureState = useState(0);
-  var featuredIndex = _featureState[0];
-  var setFeaturedIndex = _featureState[1];
-
-  useEffect(
-    function () {
-      if (!props.isActive || items.length < 2) return;
-      var timer = window.setInterval(function () {
-        setFeaturedIndex(function (current) {
-          return (current + 1) % items.length;
-        });
-      }, 8000);
-      return function () {
-        window.clearInterval(timer);
-      };
-    },
-    [props.isActive, items]
-  );
-
-  var featured = items.length > 0 ? items[featuredIndex % items.length] : null;
   var shouldLoop = items.length > 1;
-  var loopDuration = Math.max(30, items.length * 5);
 
   function renderItem(item: NewsItem, itemIdx: number, duplicate: boolean) {
     return (
@@ -116,7 +96,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
   }
 
   return (
-    <section class="news-card" style={{ width: props.width }} aria-label={props.feed.name}>
+    <section class="news-card" aria-label={props.feed.name}>
       <div class="news-card-accent" style={{ backgroundColor: props.accent }} />
       <div class="news-card-head">
         <span class="news-badge" style={{ backgroundColor: props.accent }}>
@@ -124,43 +104,23 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
         </span>
         <span class="news-card-title">{props.feed.name}</span>
       </div>
-      <div class="news-list">
+      <div class={'news-list' + (!props.autoScroll ? ' news-list-manual' : '')} aria-label={props.feed.name + ' stories'}>
         {items.length === 0 ? (
           <div class="news-empty">{props.feed.error ? 'Unavailable · ' + props.feed.error : 'No items'}</div>
         ) : (
           <ol
-            class={shouldLoop ? 'news-list-track news-list-track-loop' : 'news-list-track'}
+            class={shouldLoop && props.autoScroll ? 'news-list-track news-list-track-loop' : 'news-list-track'}
             style={{
-              animationDuration: String(loopDuration) + 's',
-              animationPlayState: props.isActive ? 'running' : 'paused',
+              animationDuration: String(items.length * 8) + 's',
+              animationTimingFunction: 'steps(' + String(items.length) + ', end)',
+              animationPlayState: props.isActive && props.autoScroll ? 'running' : 'paused',
             }}
           >
             {items.map(function (item, itemIdx) { return renderItem(item, itemIdx, false); })}
-            {shouldLoop ? items.map(function (item, itemIdx) { return renderItem(item, itemIdx, true); }) : null}
+            {shouldLoop && props.autoScroll ? items.map(function (item, itemIdx) { return renderItem(item, itemIdx, true); }) : null}
           </ol>
         )}
       </div>
-      <button
-        type="button"
-        class="news-featured-card"
-        style={{ borderColor: props.accent }}
-        disabled={!featured}
-        onClick={function () {
-          if (featured) props.onSelect(props.feed, featured, props.accent);
-        }}
-        aria-label={featured ? 'Open featured story: ' + featured.title : 'No featured story'}
-      >
-        {featured && featured.imageUrl ? (
-          <img class="news-featured-image" src={featured.imageUrl} alt="" aria-hidden="true" />
-        ) : null}
-        <span class="news-featured-copy">
-          <span class="news-featured-label">From {props.feed.name}</span>
-          <span class="news-featured-title">{featured ? featured.title : 'Waiting for stories'}</span>
-          {featured && featured.publishedMs ? (
-            <span class="news-featured-meta">{formatTimeAgo(featured.publishedMs, props.nowMs)}</span>
-          ) : null}
-        </span>
-      </button>
     </section>
   );
 }
@@ -330,8 +290,6 @@ export function NewsDashboard(props: NewsDashboardProps) {
   var nowMs = props.nowMs;
   var dateLabel = data ? formatHeaderDate(data.date) : '';
   var notConfigured = Boolean(data && !data.configured);
-  // One equal-width column per feed
-  var columnWidth = 'calc(' + String(100 / Math.max(1, feeds.length)) + '% - 12px)';
 
   return (
     <div class="news-slide">
@@ -381,9 +339,9 @@ export function NewsDashboard(props: NewsDashboardProps) {
                   key={'feed-' + String(feedIdx) + '-' + feed.url}
                   feed={feed}
                   accent={accent}
-                  width={columnWidth}
                   nowMs={nowMs}
                   isActive={props.isActive}
+                  autoScroll={props.autoScroll}
                   onSelect={function (selectedFeed, item, selectedAccent) {
                     setDetail({ feedName: selectedFeed.name, accent: selectedAccent, item: item });
                   }}

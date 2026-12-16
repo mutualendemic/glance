@@ -1441,19 +1441,30 @@
   }
 
   .news-grid {
+    flex-direction: column;
     margin: 0 -4px;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    touch-action: pan-x;
   }
 
   .news-card {
-    flex: 0 0 88%;
-    width: 88%;
-    margin: 0 4px;
-    padding: 10px 11px;
-    border-radius: 13px;
+    flex: 1 1 0;
+    width: auto;
+    min-height: 76px;
+    margin: 0 4px 5px;
+    padding: 6px 8px;
+    border-radius: 10px;
+  }
+
+  .news-card-head {
+    flex-basis: 100px;
+    margin-right: 6px;
+  }
+
+  .news-item {
+    flex-basis: 230px;
+    padding: 4px 8px;
   }
 
   .news-card-title {
@@ -1944,24 +1955,30 @@
   .news-grid {
     flex: 1 1 0;
     min-width: 0;
+    flex-direction: column;
     margin: 0 -4px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
+    overflow-x: hidden;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
 
   .news-card {
-    flex: 0 0 88%;
-    width: 88%;
-    margin: 0 4px;
-    padding: 7px 9px;
-    border-radius: 10px;
-    scroll-snap-align: start;
+    flex: 1 1 0;
+    width: auto;
+    min-height: 64px;
+    margin: 0 4px 4px;
+    padding: 5px 7px;
+    border-radius: 8px;
   }
 
   .news-card-head {
-    margin-bottom: 3px;
+    flex: 0 0 80px;
+    margin: 0 4px 0 0;
+  }
+
+  .news-item {
+    flex-basis: 180px;
+    padding: 3px 6px;
   }
 
   .news-badge {
@@ -1976,7 +1993,7 @@
   }
 
   .news-item {
-    padding: 5px 0;
+    padding: 3px 6px;
   }
 
   .news-item-image {
@@ -1994,15 +2011,6 @@
     font-size: 8px;
   }
 
-  .news-featured-card {
-    height: 58px;
-    min-height: 58px;
-    margin-top: 4px;
-  }
-
-  .news-featured-title {
-    font-size: 10px;
-  }
 
   .cal-month-card {
     min-height: 160px;

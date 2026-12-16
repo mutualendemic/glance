@@ -30,6 +30,15 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	if len(settings.Feeds) == 0 || len(settings.M3USources) == 0 {
 		t.Fatal("default settings should include RSS and M3U sources")
 	}
+	foundBloomberg := false
+	for _, feed := range settings.Feeds {
+		if feed.Name == "Bloomberg" && feed.URL == "https://feeds.bloomberg.com/markets/news.rss" && feed.Enabled {
+			foundBloomberg = true
+		}
+	}
+	if !foundBloomberg {
+		t.Fatal("default RSS feeds should include enabled Bloomberg markets feed")
+	}
 	if settings.M3USources[0].URL != defaultM3UURL {
 		t.Fatalf("default M3U source = %q, want static playlist %q", settings.M3USources[0].URL, defaultM3UURL)
 	}
@@ -38,6 +47,17 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	}
 	if len(settings.Xtream) != 0 {
 		t.Fatalf("new users should not inherit Xtream credentials: %#v", settings.Xtream)
+	}
+}
+
+func TestDefaultSettingsIncludeBloombergAlongsideConfiguredServerFeeds(t *testing.T) {
+	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"},{"name":"World","url":"https://example.com/world.xml"}]`)
+	settings := DefaultSettings()
+	if len(settings.Feeds) != 3 {
+		t.Fatalf("expected configured defaults plus Bloomberg, got %d feeds: %#v", len(settings.Feeds), settings.Feeds)
+	}
+	if settings.Feeds[0].Name != "Hacker News" || settings.Feeds[1].Name != "World" || settings.Feeds[2].Name != "Bloomberg" || !settings.Feeds[2].Enabled {
+		t.Fatalf("expected original feeds plus enabled Bloomberg, got %#v", settings.Feeds)
 	}
 }
 

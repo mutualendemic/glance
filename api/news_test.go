@@ -191,11 +191,11 @@ func TestNewsHandlerReadsConfiguredFeeds(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("invalid json: %v", err)
 	}
-	if !resp.Configured || len(resp.Feeds) != 4 {
-		t.Fatalf("expected 4 feeds in env order, got %+v", resp)
+	if !resp.Configured || len(resp.Feeds) != 5 {
+		t.Fatalf("expected 4 configured feeds plus Bloomberg, got %+v", resp)
 	}
-	names := []string{resp.Feeds[0].Name, resp.Feeds[1].Name, resp.Feeds[2].Name, resp.Feeds[3].Name}
-	if strings.Join(names, "|") != "Hacker News|Sunnyvale|DW 中文|Down" {
+	names := []string{resp.Feeds[0].Name, resp.Feeds[1].Name, resp.Feeds[2].Name, resp.Feeds[3].Name, resp.Feeds[4].Name}
+	if strings.Join(names, "|") != "Hacker News|Sunnyvale|DW 中文|Down|Bloomberg" {
 		t.Fatalf("unexpected feed names (env name, else feed title): %v", names)
 	}
 	if len(resp.Feeds[0].Items) != 2 || len(resp.Feeds[1].Items) != 1 || len(resp.Feeds[2].Items) != 1 {
@@ -204,6 +204,67 @@ func TestNewsHandlerReadsConfiguredFeeds(t *testing.T) {
 	// A failing feed keeps its column with an error and no items
 	if resp.Feeds[3].Error != "HTTP 503" || resp.Feeds[3].Items == nil || len(resp.Feeds[3].Items) != 0 {
 		t.Fatalf("expected failed feed to report its error, got %+v", resp.Feeds[3])
+	}
+}
+
+func TestAnonymousNewsIncludesBloombergAlongsideConfiguredServerFeeds(t *testing.T) {
+	origClient := newsHTTPClient
+	newsHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return newsTestResponse(503, ""), nil
+	})}
+	resetNewsCache()
+	defer func() {
+		newsHTTPClient = origClient
+		resetNewsCache()
+	}()
+	t.Setenv("GLANCE_PASSCODE", "")
+	t.Setenv("VERCEL", "")
+	t.Setenv("GOOGLE_CLIENT_ID", "test-client")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "test-secret")
+	t.Setenv("GLANCE_SESSION_SECRET", "test-session-secret-0123456789abcdef")
+	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"}]`)
+
+	rec := httptest.NewRecorder()
+	NewsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/news", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp NewsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Feeds) != 2 || resp.Feeds[0].Name != "Hacker News" || resp.Feeds[1].Name != "Bloomberg" {
+		t.Fatalf("anonymous feeds should preserve server feeds and append Bloomberg, got %+v", resp.Feeds)
+	}
+}
+
+func TestPublicNewsWithoutGoogleOAuthIncludesBloomberg(t *testing.T) {
+	origClient := newsHTTPClient
+	newsHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return newsTestResponse(503, ""), nil
+	})}
+	resetNewsCache()
+	defer func() {
+		newsHTTPClient = origClient
+		resetNewsCache()
+	}()
+	t.Setenv("GLANCE_PASSCODE", "")
+	t.Setenv("VERCEL", "")
+	t.Setenv("GOOGLE_CLIENT_ID", "")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "")
+	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"}]`)
+
+	rec := httptest.NewRecorder()
+	NewsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/news", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp NewsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Feeds) != 2 || resp.Feeds[1].Name != "Bloomberg" {
+		t.Fatalf("public feeds should include Bloomberg, got %+v", resp.Feeds)
 	}
 }
 
