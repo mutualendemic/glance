@@ -1124,6 +1124,13 @@ function DashboardShell(props: DashboardShellProps) {
   var rotationScheduleKey = scheduleKeyParts.join(',');
   var rotationScheduleRef = useRef<ResolvedRotationStep[]>(rotationSchedule);
   rotationScheduleRef.current = rotationSchedule;
+  var streamsSlideSeconds = rotateIntervalSec;
+  for (var ss = 0; ss < rotationSchedule.length; ss++) {
+    if (rotationSchedule[ss].slide === STREAMS_SLIDE) {
+      streamsSlideSeconds = rotationSchedule[ss].seconds;
+      break;
+    }
+  }
 
   var weatherById = useMemo(
     function () {
@@ -1801,6 +1808,8 @@ function DashboardShell(props: DashboardShellProps) {
         <section class="carousel-slide" aria-hidden={activeSlide !== STREAMS_SLIDE}>
           <LiveStreamsDashboard
             isActive={activeSlide === STREAMS_SLIDE && !ambientVisible}
+            slideIntervalSeconds={streamsSlideSeconds}
+            rotationPaused={isRotatePaused || carouselHold}
             onUnauthorized={props.onUnauthorized}
           />
         </section>

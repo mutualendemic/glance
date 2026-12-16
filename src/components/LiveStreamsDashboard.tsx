@@ -6,6 +6,9 @@ import type { MediaPlayerClass } from 'dashjs';
 var STREAMS_API_URL = '/api/streams';
 var DEFAULT_STREAMS_PER_PAGE = 4;
 var STREAMS_TILE_COUNT_KEY = 'glance-m3u-tile-count-v1';
+var STREAMS_AUTO_ROTATE_KEY = 'glance-m3u-auto-rotate-v1';
+var STREAMS_MIN_PANEL_ROTATE_MS = 6000;
+var DEFAULT_STREAMS_SLIDE_SECONDS = 30;
 var STREAM_STATUS_CACHE_PREFIX = 'glance-m3u-preflight-v1:';
 var STREAM_STATUS_TTL_MS = 24 * 60 * 60 * 1000;
 var STREAM_STATUS_CACHE_LIMIT = 4000;
@@ -71,6 +74,8 @@ interface StreamsResponse {
 
 interface LiveStreamsDashboardProps {
   isActive: boolean;
+  slideIntervalSeconds?: number;
+  rotationPaused?: boolean;
   onUnauthorized?: () => void;
 }
 
@@ -693,6 +698,14 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   });
   var pageSize = _pageSizeState[0];
   var setPageSize = _pageSizeState[1];
+  var _autoRotateState = useState<boolean>(function () {
+    return readStorageJSON<boolean>(STREAMS_AUTO_ROTATE_KEY) !== false;
+  });
+  var autoRotate = _autoRotateState[0];
+  var setAutoRotate = _autoRotateState[1];
+  var _rotationTickState = useState(0);
+  var rotationTick = _rotationTickState[0];
+  var setRotationTick = _rotationTickState[1];
   var _audibleState = useState<string | null>(null);
   var audibleURL = _audibleState[0];
   var setAudibleURL = _audibleState[1];
@@ -858,6 +871,12 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
 
   var visibleStreams = streams.slice(startIndex, startIndex + pageSize);
   var totalGroups = Math.max(1, Math.ceil(streams.length / pageSize));
+  var groupDots: number[] = [];
+  for (var dotIndex = 0; dotIndex < totalGroups; dotIndex++) groupDots.push(dotIndex);
+  // Fit every panel into the time the streams slide stays on screen, with a floor so
+  // large playlists still show each panel long enough to read.
+  var slideSeconds = props.slideIntervalSeconds && props.slideIntervalSeconds > 0 ? props.slideIntervalSeconds : DEFAULT_STREAMS_SLIDE_SECONDS;
+  var panelRotateMs = Math.max(STREAMS_MIN_PANEL_ROTATE_MS, Math.round((slideSeconds * 1000) / Math.max(1, totalGroups)));
 
   useEffect(
     function () {
@@ -901,6 +920,16 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
     },
     [props.isActive, visibleStreams.length, startIndex, pageSize]
   );
+
+  // Auto-rotate between grid panels; any manual navigation restarts the timer.
+  useEffect(
+    function () {
+      if (!props.isActive || props.rotationPaused || !autoRotate || totalGroups <= 1) return;
+      var timer = window.setTimeout(function () { advanceGroup(); }, panelRotateMs);
+      return function () { window.clearTimeout(timer); };
+    },
+    [props.isActive, props.rotationPaused, autoRotate, totalGroups, startIndex, pageSize, rotationTick, panelRotateMs]
+  );
   var currentGroup = Math.floor(startIndex / pageSize) + 1;
 
   function advanceGroup() {
@@ -910,6 +939,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       return next >= streams.length ? 0 : next;
     });
     setAudibleURL(null);
+    setRotationTick(function (current) { return current + 1; });
   }
 
   function previousGroup() {
@@ -920,6 +950,21 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
         : current - pageSize;
     });
     setAudibleURL(null);
+    setRotationTick(function (current) { return current + 1; });
+  }
+
+  function goToGroup(groupIndex: number) {
+    if (groupIndex < 0 || groupIndex >= totalGroups) return;
+    setStartIndex(groupIndex * pageSize);
+    setAudibleURL(null);
+    setRotationTick(function (current) { return current + 1; });
+  }
+
+  function toggleAutoRotate() {
+    var next = !autoRotate;
+    setAutoRotate(next);
+    writeStorageJSON(STREAMS_AUTO_ROTATE_KEY, next);
+    setRotationTick(function (current) { return current + 1; });
   }
 
   function handleGridTouchStart(event: TouchEvent) {
@@ -1008,9 +1053,51 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
             </label>
           ) : null}
           {streams.length > 0 ? (
-            <span class="live-stream-group-number" aria-live="polite">
-              Group {String(currentGroup)} / {String(totalGroups)}
-            </span>
+            <div class="live-stream-pager" role="group" aria-label="Stream grid panels">
+              <button
+                type="button"
+                class="live-stream-pager-arrow"
+                onClick={previousGroup}
+                disabled={totalGroups <= 1}
+                aria-label="Previous stream panel"
+              >‹</button>
+              <span class="live-stream-group-number" aria-live="polite">
+                Group {String(currentGroup)} / {String(totalGroups)}
+              </span>
+              <button
+                type="button"
+                class="live-stream-pager-arrow"
+                onClick={advanceGroup}
+                disabled={totalGroups <= 1}
+                aria-label="Next stream panel"
+              >›</button>
+              {totalGroups > 1 && totalGroups <= 12 ? (
+                <div class="live-stream-pager-dots">
+                  {groupDots.map(function (groupIndex) {
+                    return (
+                      <button
+                        type="button"
+                        class={groupIndex === currentGroup - 1 ? 'live-stream-pager-dot live-stream-pager-dot-active' : 'live-stream-pager-dot'}
+                        onClick={function () { goToGroup(groupIndex); }}
+                        aria-label={'Show stream panel ' + String(groupIndex + 1)}
+                        aria-current={groupIndex === currentGroup - 1 ? 'true' : 'false'}
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {totalGroups > 1 ? (
+            <button
+              type="button"
+              class={autoRotate ? 'live-stream-control live-stream-control-active' : 'live-stream-control'}
+              onClick={toggleAutoRotate}
+              aria-pressed={autoRotate}
+              title={autoRotate ? 'Pause panel rotation' : 'Auto-rotate panels'}
+            >
+              {autoRotate ? 'Pause rotation' : 'Auto-rotate'}
+            </button>
           ) : null}
           <button
             type="button"
