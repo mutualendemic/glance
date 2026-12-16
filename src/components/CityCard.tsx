@@ -35,6 +35,7 @@ var REGION_ABBR_MAP: { [key: string]: string } = {
   usa: 'US',
   canada: 'CA',
   australia: 'AU',
+  portugal: 'PT',
   france: 'FR',
   germany: 'DE',
   italy: 'IT',
@@ -55,8 +56,17 @@ function formatRegionAbbr(region: string): string {
   if (trimmed.length <= 3) {
     return trimmed.toUpperCase();
   }
-  var mapped = REGION_ABBR_MAP[trimmed.toLowerCase()];
-  return mapped || trimmed;
+  var lower = trimmed.toLowerCase();
+  var mapped = REGION_ABBR_MAP[lower];
+  if (mapped) return mapped;
+
+  // API regions can include a city and country (e.g. "Lisbon, Portugal").
+  var parts = trimmed.split(',');
+  for (var i = parts.length - 1; i >= 0; i--) {
+    mapped = REGION_ABBR_MAP[parts[i].trim().toLowerCase()];
+    if (mapped) return mapped;
+  }
+  return trimmed.slice(0, 3).toUpperCase();
 }
 
 export function CityCard(props: CityCardProps) {

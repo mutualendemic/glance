@@ -853,6 +853,211 @@
     font-size: 10px;
   }
 
+  /* Portrait phones need a vertical hero stack: the side-by-side clock and
+     weather columns compete for the same narrow width and collide. */
+  @media (orientation: portrait) {
+    .dashboard-root {
+      bottom: auto;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    .weather-slide .dashboard-content,
+    .weather-slide-multi .dashboard-content {
+      min-height: 0;
+      justify-content: space-between;
+    }
+
+    .weather-slide .hero-top,
+    .weather-slide-multi .hero-top {
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+    }
+
+    .weather-slide .hero-left,
+    .weather-slide .hero-right,
+    .weather-slide-multi .hero-left,
+    .weather-slide-multi .hero-right {
+      width: 100%;
+      align-items: flex-start;
+    }
+
+    .weather-slide .hero-left,
+    .weather-slide-multi .hero-left {
+      margin-bottom: 7px;
+    }
+
+    .weather-slide .hero-location-row,
+    .weather-slide-multi .hero-location-row {
+      padding-right: 96px;
+    }
+
+    .weather-slide .hero-weather-block,
+    .weather-slide-multi .hero-weather-block {
+      align-items: flex-start;
+    }
+
+    .weather-slide .insights-header,
+    .weather-slide-multi .insights-header {
+      flex-direction: column;
+      align-items: flex-start;
+      margin-bottom: 4px;
+    }
+
+    .weather-slide .insights-title,
+    .weather-slide-multi .insights-title {
+      font-size: 10px;
+      letter-spacing: 0.06em;
+    }
+
+    .weather-slide .insights-sub,
+    .weather-slide-multi .insights-sub {
+      max-width: 100%;
+      font-size: 10px;
+      line-height: 1.1;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .weather-slide .daily-col,
+    .weather-slide-multi .daily-col {
+      padding-right: 1px;
+      padding-left: 1px;
+    }
+
+    .weather-slide .daily-day,
+    .weather-slide-multi .daily-day {
+      font-size: 10px;
+    }
+
+    .weather-slide .daily-icon-wrap,
+    .weather-slide-multi .daily-icon-wrap {
+      height: 22px;
+      margin: 2px 0;
+    }
+
+    .weather-slide .daily-precip,
+    .weather-slide-multi .daily-precip {
+      min-height: 18px;
+      margin-bottom: 2px;
+      font-size: 9px;
+      line-height: 1;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .weather-slide .daily-bar-track,
+    .weather-slide-multi .daily-bar-track {
+      margin-bottom: 3px;
+    }
+
+    .weather-slide .daily-high,
+    .weather-slide .daily-low,
+    .weather-slide-multi .daily-high,
+    .weather-slide-multi .daily-low,
+    .weather-slide .daily-temp-sep,
+    .weather-slide-multi .daily-temp-sep {
+      font-size: 10px;
+    }
+
+    .weather-slide .daily-temp-sep,
+    .weather-slide-multi .daily-temp-sep {
+      margin-right: 1px;
+      margin-left: 1px;
+    }
+
+    .weather-slide .city-card-title-group,
+    .weather-slide-multi .city-card-title-group {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .weather-slide .city-card-name-row,
+    .weather-slide-multi .city-card-name-row {
+      overflow: hidden;
+    }
+
+    .weather-slide .city-card-region-abbr,
+    .weather-slide-multi .city-card-region-abbr {
+      max-width: 22px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .weather-slide .city-card-body,
+    .weather-slide-multi .city-card-body {
+      min-width: 0;
+    }
+
+    .weather-slide .city-card-time-block,
+    .weather-slide-multi .city-card-time-block {
+      min-width: 0;
+      margin-right: 4px;
+    }
+
+    .weather-slide .city-card-date,
+    .weather-slide-multi .city-card-date {
+      font-size: 9px;
+      line-height: 1.1;
+      white-space: normal;
+    }
+
+    .weather-slide .city-card-weather,
+    .weather-slide-multi .city-card-weather {
+      flex: 1 1 0;
+    }
+
+    .weather-slide .city-card-hl,
+    .weather-slide-multi .city-card-hl {
+      font-size: 9px;
+      line-height: 1.1;
+      white-space: normal;
+    }
+
+    .weather-slide .city-card-footer,
+    .weather-slide-multi .city-card-footer {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 2px;
+      align-items: start;
+    }
+
+    .weather-slide .city-stat,
+    .weather-slide-multi .city-stat {
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .weather-slide .city-stat-label,
+    .weather-slide-multi .city-stat-label {
+      font-size: 8px;
+      letter-spacing: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .weather-slide .city-stat-value,
+    .weather-slide-multi .city-stat-value {
+      font-size: 9px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .weather-slide .cities-grid,
+    .weather-slide-multi .cities-grid {
+      flex: 1 1 96px;
+      min-height: 96px;
+    }
+
+    .weather-slide .cities-row,
+    .weather-slide-multi .cities-row {
+      flex: 1;
+      min-height: 0;
+    }
+  }
+
   /* Stocks */
   .stocks-content {
     justify-content: flex-start;
