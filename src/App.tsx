@@ -1795,7 +1795,7 @@ function DashboardShell(props: DashboardShellProps) {
         {enabledSlides[STREAMS_SLIDE] ? (
         <section class="carousel-slide" aria-hidden={activeSlide !== STREAMS_SLIDE}>
           <LiveStreamsDashboard
-            isActive={activeSlide === STREAMS_SLIDE && !ambientVisible && !carouselHold}
+            isActive={activeSlide === STREAMS_SLIDE && !ambientVisible}
             onUnauthorized={props.onUnauthorized}
           />
         </section>
@@ -1803,7 +1803,7 @@ function DashboardShell(props: DashboardShellProps) {
         {enabledSlides[XTREAM_SLIDE] ? (
         <section class="carousel-slide" aria-hidden={activeSlide !== XTREAM_SLIDE}>
           <XtreamDashboard
-            isActive={activeSlide === XTREAM_SLIDE && !ambientVisible && !carouselHold}
+            isActive={activeSlide === XTREAM_SLIDE && !ambientVisible}
             onUnauthorized={props.onUnauthorized}
           />
         </section>
