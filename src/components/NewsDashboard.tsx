@@ -6,7 +6,7 @@ import { QRCode } from './QRCode';
 import { TopControls } from './TopControls';
 import { translate } from '../utils/i18n';
 
-export var NEWS_STORAGE_KEY = 'glance:lastNews:v3';
+export var NEWS_STORAGE_KEY = 'glance:lastNews:v6';
 var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
 var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v1';
 var NEWS_GRID_SIZE_OPTIONS = [4, 6, 8, 12];
@@ -23,6 +23,7 @@ interface NewsDashboardProps {
   preload?: boolean;
   nowMs: number;
   isRefreshing: boolean;
+  isAnonymous?: boolean;
   rotationPaused?: boolean;
   onRefresh: () => void;
   onUnauthorized?: () => void;
@@ -338,7 +339,18 @@ export function NewsDashboard(props: NewsDashboardProps) {
     [detail, props.isActive]
   );
 
-  var feeds: NewsFeed[] = data ? data.feeds : [];
+  var anonymousDefaults: NewsFeed[] = props.isAnonymous ? [
+    { name: 'Krebs on Security', url: 'https://krebsonsecurity.com/feed/', items: [] },
+    { name: 'Quanta Magazine', url: 'https://www.quantamagazine.org/feed/', items: [] },
+    { name: 'Simon Willison', url: 'https://simonwillison.net/atom/everything/', items: [] },
+    { name: 'POLITICO Europe', url: 'https://www.politico.eu/feed/', items: [] },
+    { name: 'Google News Portugal', url: 'https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt', items: [] },
+    { name: 'Google News World', url: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt', items: [] },
+    { name: 'Bloomberg', url: 'https://feeds.bloomberg.com/markets/news.rss', items: [] },
+  ] : [];
+  var feeds: NewsFeed[] = props.isAnonymous
+    ? (data ? data.feeds : anonymousDefaults)
+    : (data ? data.feeds : []);
   var _feedPageState = useState(0);
   var feedPageIndex = _feedPageState[0];
   var setFeedPageIndex = _feedPageState[1];

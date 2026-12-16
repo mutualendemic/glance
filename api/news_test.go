@@ -77,8 +77,8 @@ func TestParseNewsFeedsFromEnv(t *testing.T) {
 
 	t.Setenv("NEWS_FEEDS", "https://a.example/rss, https://b.example/rss\nhttps://c.example/rss,https://d.example/rss,https://e.example/rss")
 	feeds = parseNewsFeedsFromEnv()
-	if len(feeds) != newsMaxFeeds || feeds[0].URL != "https://a.example/rss" || feeds[3].URL != "https://d.example/rss" {
-		t.Fatalf("expected the first %d plain URLs, got %+v", newsMaxFeeds, feeds)
+	if len(feeds) != 5 || feeds[0].URL != "https://a.example/rss" || feeds[3].URL != "https://d.example/rss" {
+		t.Fatalf("expected the first 5 plain URLs, got %+v", feeds)
 	}
 
 	t.Setenv("NEWS_FEEDS", "")
@@ -207,7 +207,7 @@ func TestNewsHandlerReadsConfiguredFeeds(t *testing.T) {
 	}
 }
 
-func TestAnonymousNewsPreservesConfiguredServerFeeds(t *testing.T) {
+func TestAnonymousNewsUsesDefaultFeedSet(t *testing.T) {
 	origClient := newsHTTPClient
 	newsHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return newsTestResponse(503, ""), nil
@@ -233,12 +233,18 @@ func TestAnonymousNewsPreservesConfiguredServerFeeds(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Feeds) != 1 || resp.Feeds[0].Name != "Hacker News" {
-		t.Fatalf("anonymous feeds should preserve only configured server feeds, got %+v", resp.Feeds)
+	wantNames := []string{"Hacker News", "Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Google News Portugal", "Google News World", "Bloomberg"}
+	if len(resp.Feeds) != len(wantNames) {
+		t.Fatalf("anonymous feeds should merge existing and default feed sets, got %+v", resp.Feeds)
+	}
+	for i, want := range wantNames {
+		if resp.Feeds[i].Name != want {
+			t.Fatalf("anonymous feed %d = %q, want %q", i, resp.Feeds[i].Name, want)
+		}
 	}
 }
 
-func TestPublicNewsWithoutGoogleOAuthUsesConfiguredFeed(t *testing.T) {
+func TestPublicNewsWithoutAuthenticationUsesDefaultFeeds(t *testing.T) {
 	origClient := newsHTTPClient
 	newsHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return newsTestResponse(503, ""), nil
@@ -252,7 +258,7 @@ func TestPublicNewsWithoutGoogleOAuthUsesConfiguredFeed(t *testing.T) {
 	t.Setenv("VERCEL", "")
 	t.Setenv("GOOGLE_CLIENT_ID", "")
 	t.Setenv("GOOGLE_CLIENT_SECRET", "")
-	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"}]`)
+	t.Setenv("NEWS_FEEDS", "")
 
 	rec := httptest.NewRecorder()
 	NewsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/news", nil))
@@ -263,21 +269,29 @@ func TestPublicNewsWithoutGoogleOAuthUsesConfiguredFeed(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Feeds) != 1 || resp.Feeds[0].Name != "Hacker News" {
-		t.Fatalf("public feeds should preserve the configured server feed, got %+v", resp.Feeds)
+	wantNames := []string{"Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Google News Portugal", "Google News World", "Bloomberg"}
+	if len(resp.Feeds) != len(wantNames) {
+		t.Fatalf("public feeds should use default feed set, got %+v", resp.Feeds)
+	}
+	for i, want := range wantNames {
+		if resp.Feeds[i].Name != want {
+			t.Fatalf("public feed %d = %q, want %q", i, resp.Feeds[i].Name, want)
+		}
 	}
 }
 
-func TestNewsHandlerUnconfigured(t *testing.T) {
+func TestNewsHandlerUnconfiguredUsesPublicDefaults(t *testing.T) {
 	t.Setenv("GLANCE_PASSCODE", "")
 	t.Setenv("VERCEL", "")
+	t.Setenv("GOOGLE_CLIENT_ID", "")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "")
 	t.Setenv("NEWS_FEEDS", "")
 	rec := httptest.NewRecorder()
 	NewsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/news", nil))
 	var resp NewsResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
-	if rec.Code != http.StatusOK || resp.Configured || resp.Feeds == nil || len(resp.Feeds) != 0 {
-		t.Fatalf("expected configured=false with empty feeds, got %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || !resp.Configured || len(resp.Feeds) != 7 {
+		t.Fatalf("expected public default feeds, got %d %s", rec.Code, rec.Body.String())
 	}
 }
 

@@ -208,21 +208,40 @@ func DefaultSettings() Settings {
 }
 
 func isLegacyDefaultFeedSet(feeds []FeedSource) bool {
-	if len(feeds) != 4 {
-		return false
-	}
-	legacyURLs := map[string]bool{
-		"https://news.ycombinator.com/rss": true,
-		"https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt": true,
-		"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt": true,
-		"https://feeds.bloomberg.com/markets/news.rss": true,
-	}
-	for _, feed := range feeds {
-		if !legacyURLs[strings.TrimSpace(feed.URL)] {
-			return false
+	if len(feeds) == 4 {
+		legacyURLs := map[string]bool{
+			"https://news.ycombinator.com/rss": true,
+			"https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt": true,
+			"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt": true,
+			"https://feeds.bloomberg.com/markets/news.rss": true,
 		}
+		currentURLs := map[string]bool{
+			"https://krebsonsecurity.com/feed/": true,
+			"https://www.quantamagazine.org/feed/": true,
+			"https://simonwillison.net/atom/everything/": true,
+			"https://www.politico.eu/feed/": true,
+		}
+		legacyMatch := true
+		currentMatch := true
+		for _, feed := range feeds {
+			url := strings.TrimSpace(feed.URL)
+			if !legacyURLs[url] {
+				legacyMatch = false
+			}
+			if !currentURLs[url] {
+				currentMatch = false
+			}
+		}
+		return legacyMatch || currentMatch
 	}
-	return true
+	return false
+}
+
+func DefaultNewsFeeds() []FeedSource {
+	feeds := defaultFeeds()
+	copyFeeds := make([]FeedSource, len(feeds))
+	copy(copyFeeds, feeds)
+	return copyFeeds
 }
 
 func defaultFeeds() []FeedSource {
@@ -231,6 +250,9 @@ func defaultFeeds() []FeedSource {
 		{ID: "default-quantamagazine", Name: "Quanta Magazine", URL: "https://www.quantamagazine.org/feed/", Enabled: true},
 		{ID: "default-simon-willison", Name: "Simon Willison", URL: "https://simonwillison.net/atom/everything/", Enabled: true},
 		{ID: "default-politico-europe", Name: "POLITICO Europe", URL: "https://www.politico.eu/feed/", Enabled: true},
+		{ID: "default-google-portugal", Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+		{ID: "default-google-world", Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+		{ID: "default-bloomberg", Name: "Bloomberg", URL: "https://feeds.bloomberg.com/markets/news.rss", Enabled: true},
 	}
 }
 

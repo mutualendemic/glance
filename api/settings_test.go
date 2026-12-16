@@ -73,7 +73,7 @@ func TestUserNewsFeedConfigsOnlyUsesEnabledFeedsAndHonorsDisplayLimit(t *testing
 		{ID: "invalid", Name: "Invalid", URL: "file:///etc/passwd", Enabled: true},
 	}
 	got := userNewsFeedConfigs(feeds)
-	if len(got) != newsMaxFeeds || got[0].Name != "One" || got[len(got)-1].Name != "Four" {
+	if len(got) != 5 || got[0].Name != "One" || got[len(got)-1].Name != "Five" {
 		t.Fatalf("unexpected effective RSS sources: %+v", got)
 	}
 }

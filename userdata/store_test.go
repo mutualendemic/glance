@@ -35,6 +35,9 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 		{"Quanta Magazine", "https://www.quantamagazine.org/feed/"},
 		{"Simon Willison", "https://simonwillison.net/atom/everything/"},
 		{"POLITICO Europe", "https://www.politico.eu/feed/"},
+		{"Google News Portugal", "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt"},
+		{"Google News World", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt"},
+		{"Bloomberg", "https://feeds.bloomberg.com/markets/news.rss"},
 	}
 	if len(settings.Feeds) != len(wantFeeds) {
 		t.Fatalf("default RSS feeds = %d, want %d", len(settings.Feeds), len(wantFeeds))
@@ -55,6 +58,19 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	}
 }
 
+func TestDefaultNewsFeeds(t *testing.T) {
+	feeds := DefaultNewsFeeds()
+	want := []string{"Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Google News Portugal", "Google News World", "Bloomberg"}
+	if len(feeds) != len(want) {
+		t.Fatalf("default news feeds = %d, want %d", len(feeds), len(want))
+	}
+	for i, name := range want {
+		if feeds[i].Name != name || !feeds[i].Enabled {
+			t.Fatalf("default news feed %d = %#v, want %q", i, feeds[i], name)
+		}
+	}
+}
+
 func TestLegacyDefaultFeedSetDetection(t *testing.T) {
 	legacy := []FeedSource{
 		{Name: "Hacker News", URL: "https://news.ycombinator.com/rss", Enabled: true},
@@ -68,6 +84,16 @@ func TestLegacyDefaultFeedSetDetection(t *testing.T) {
 	legacy[0].URL = "https://example.com/custom.xml"
 	if isLegacyDefaultFeedSet(legacy) {
 		t.Fatal("custom feed set should not be replaced")
+	}
+
+	currentFour := []FeedSource{
+		{Name: "Krebs on Security", URL: "https://krebsonsecurity.com/feed/", Enabled: true},
+		{Name: "Quanta Magazine", URL: "https://www.quantamagazine.org/feed/", Enabled: true},
+		{Name: "Simon Willison", URL: "https://simonwillison.net/atom/everything/", Enabled: true},
+		{Name: "POLITICO Europe", URL: "https://www.politico.eu/feed/", Enabled: true},
+	}
+	if !isLegacyDefaultFeedSet(currentFour) {
+		t.Fatal("current 4-feed default set should be upgraded to 7 feeds")
 	}
 }
 

@@ -61,11 +61,12 @@ type NewsResponse struct {
 
 const (
 	newsUserAgent    = "glance-dashboard/1.0 (personal wall dashboard)"
-	newsMaxFeeds     = 4
+	newsMaxFeeds     = 8
 	newsItemsPerFeed = 15
 	newsSummaryRunes = 280
 	newsMinSummary   = 12 // shorter "summaries" (e.g. HN's "Comments" link) are dropped
 	newsCacheTTL     = 15 * time.Minute
+	newsCacheVersion = "v3"
 	newsRetryBackoff = 5 * time.Minute // after a failed fetch, wait before trying again
 	newsMaxFeedBytes = 4 << 20
 )
@@ -98,8 +99,6 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 	if !auth.RequireDashboardAccess(w, r) {
 		return
 	}
-	isGuest := auth.GoogleOAuthConfigured() && !auth.IsAuthenticated(r)
-
 	cfg, _, _, err := config.LoadNormalizedConfig()
 	if err != nil {
 		auth.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("invalid config: %v", err))
@@ -120,17 +119,33 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 	forceRefresh := r.URL.Query().Get("refresh") == "1"
 
 	sources := parseNewsFeedsFromEnv()
-	if isGuest && len(sources) == 0 {
-		// Anonymous visitors are allowed to read the public default dashboard,
-		// even when account settings and NEWS_FEEDS are unset. Use the same
-		// default feed set that new Google accounts receive.
-		defaultSettings := userdata.DefaultSettings()
-		for _, feed := range defaultSettings.Feeds {
-			if feed.Enabled && isHTTPURL(strings.TrimSpace(feed.URL)) {
-				sources = append(sources, NewsFeedConfig{Name: strings.TrimSpace(feed.Name), URL: strings.TrimSpace(feed.URL)})
+	isGoogleGuest := auth.GoogleOAuthConfigured() && !auth.IsAuthenticated(r)
+	isOpenLocal := !auth.IsRequired()
+	if isGoogleGuest || (isOpenLocal && len(sources) == 0) {
+		// Public/anonymous dashboards use the published defaults when no
+		// server feed is configured. Google guests also keep configured feeds,
+		// then merge the published defaults without duplicating URLs.
+		seen := make(map[string]bool)
+		merged := make([]NewsFeedConfig, 0, newsMaxFeeds)
+		for _, existing := range sources {
+			url := strings.TrimSpace(existing.URL)
+			if url == "" || seen[url] || len(merged) >= newsMaxFeeds {
+				continue
 			}
+			seen[url] = true
+			merged = append(merged, existing)
 		}
+		for _, feed := range userdata.DefaultNewsFeeds() {
+			url := strings.TrimSpace(feed.URL)
+			if !feed.Enabled || !isHTTPURL(url) || seen[url] || len(merged) >= newsMaxFeeds {
+				continue
+			}
+			seen[url] = true
+			merged = append(merged, NewsFeedConfig{Name: strings.TrimSpace(feed.Name), URL: url})
+		}
+		sources = merged
 	}
+	isGuest := isGoogleGuest
 	if hasUserSettings {
 		sources = userNewsFeedConfigs(settings.Feeds)
 	}
@@ -156,7 +171,7 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 				feedURL = ""
 			}
 			feed := NewsFeed{Name: src.Name, URL: feedURL, Items: []NewsItem{}}
-			v, err := cachedNews(src.URL, newsCacheTTL, forceRefresh, func() (interface{}, error) {
+			v, err := cachedNews(newsCacheVersion+":"+src.URL, newsCacheTTL, forceRefresh, func() (interface{}, error) {
 				return fetchNewsFeedWithClient(src.URL, feedClient)
 			})
 			if err != nil {

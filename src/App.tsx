@@ -1765,6 +1765,7 @@ function DashboardShell(props: DashboardShellProps) {
             preload={preloadReady && !ambientVisible}
             nowMs={nowMs}
             isRefreshing={isRefreshing}
+            isAnonymous={props.isAnonymous}
             rotationPaused={isRotatePaused || carouselHold}
             onRefresh={handleRefresh}
             onUnauthorized={props.onUnauthorized}

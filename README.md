@@ -50,7 +50,7 @@ Glance works out of the box with live Weather, Stocks, and World data (no API ke
    # Public Portugal holidays: https://calendar.google.com/calendar/ical/pt.portuguese%23holiday%40group.v.calendar.google.com/public/basic.ics
    # CALENDAR_ICS_URLS=[{"name":"Feriados de Portugal","color":"#fbbf24","url":"https://calendar.google.com/calendar/ical/pt.portuguese%23holiday%40group.v.calendar.google.com/public/basic.ics"}]
    # PHOTOS_ALBUM_URLS=https://photos.app.goo.gl/...
-   # NEWS_FEEDS=[{"name":"Krebs on Security","url":"https://krebsonsecurity.com/feed/"},{"name":"Quanta Magazine","url":"https://www.quantamagazine.org/feed/"},{"name":"Simon Willison","url":"https://simonwillison.net/atom/everything/"},{"name":"POLITICO Europe","url":"https://www.politico.eu/feed/"}]
+   # NEWS_FEEDS=[{"name":"Krebs on Security","url":"https://krebsonsecurity.com/feed/"},{"name":"Quanta Magazine","url":"https://www.quantamagazine.org/feed/"},{"name":"Simon Willison","url":"https://simonwillison.net/atom/everything/"},{"name":"POLITICO Europe","url":"https://www.politico.eu/feed/"},{"name":"Google News Portugal","url":"https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt"},{"name":"Google News World","url":"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt"},{"name":"Bloomberg","url":"https://feeds.bloomberg.com/markets/news.rss"}]
    # GEMINI_API_KEY=...
    EOF
    ```
@@ -137,7 +137,7 @@ Set these in `.env.local` (for local hosting) or **Project Settings → Environm
 <summary>Example <code>NEWS_FEEDS</code> &amp; useful RSS URLs</summary>
 
 ```env
-NEWS_FEEDS=[{"name":"Krebs on Security","url":"https://krebsonsecurity.com/feed/"},{"name":"Quanta Magazine","url":"https://www.quantamagazine.org/feed/"},{"name":"Simon Willison","url":"https://simonwillison.net/atom/everything/"},{"name":"POLITICO Europe","url":"https://www.politico.eu/feed/"}]
+NEWS_FEEDS=[{"name":"Krebs on Security","url":"https://krebsonsecurity.com/feed/"},{"name":"Quanta Magazine","url":"https://www.quantamagazine.org/feed/"},{"name":"Simon Willison","url":"https://simonwillison.net/atom/everything/"},{"name":"POLITICO Europe","url":"https://www.politico.eu/feed/"},{"name":"Google News Portugal","url":"https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt"},{"name":"Google News World","url":"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt"},{"name":"Bloomberg","url":"https://feeds.bloomberg.com/markets/news.rss"}]
 ```
 
 - **Local news for any city:** `https://news.google.com/rss/headlines/section/geo/<City>%2C%20<Region>?hl=en-US&gl=US&ceid=US:en`
