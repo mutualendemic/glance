@@ -102,7 +102,19 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
       <li
         key={String(itemIdx) + '-' + item.url}
         class={CJK_RE.test(item.title) ? 'news-item news-item-zh' : 'news-item'}
-        onClick={function () { props.onSelect(props.feed, item, props.accent); }}
+        role="button"
+        tabIndex={0}
+        onClick={function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          props.onSelect(props.feed, item, props.accent);
+        }}
+        onKeyDown={function (event) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            props.onSelect(props.feed, item, props.accent);
+          }
+        }}
       >
         {item.imageUrl ? <img class="news-item-image" src={item.imageUrl} alt="" aria-hidden="true" /> : null}
         <div class="news-item-main">
@@ -144,7 +156,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
                 var pageItems = items.slice(page * props.itemsPerPage, (page + 1) * props.itemsPerPage);
                 return (
                   <div class="news-item-page" key={'page-' + String(page)} aria-label={'Stories page ' + String(page + 1)}>
-                    <ol class="news-list-track">
+                    <ol class={props.itemsPerPage >= 12 ? 'news-list-track news-list-track-ultra-dense' : props.itemsPerPage >= 8 ? 'news-list-track news-list-track-dense' : 'news-list-track'}>
                       {pageItems.map(function (item, itemIdx) { return renderItem(item, page * props.itemsPerPage + itemIdx); })}
                     </ol>
                   </div>

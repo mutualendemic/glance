@@ -1767,6 +1767,26 @@
     padding: 4px 8px;
   }
 
+  /* Dense story pages need compact summaries on phone widths to prevent cards colliding. */
+  .news-list-track-dense .news-item-summary,
+  .news-list-track-ultra-dense .news-item-summary {
+    display: none;
+  }
+
+  .news-list-track-ultra-dense .news-item {
+    padding: 2px 6px;
+  }
+
+  .news-list-track-ultra-dense .news-item-title,
+  .news-list-track-ultra-dense .news-item-zh .news-item-title {
+    -webkit-line-clamp: 1;
+  }
+
+  .news-list-track-ultra-dense .news-item-meta {
+    margin-top: 1px;
+    font-size: 8px;
+  }
+
   .news-card-title {
     font-size: 11px;
   }
