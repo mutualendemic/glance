@@ -33,7 +33,7 @@ export default defineConfig({
     jsxImportSource: 'preact',
   },
   server: {
-    port: 5173,
+    port: 4173,
     headers: {
       'Cache-Control': 'no-store',
     },

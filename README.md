@@ -71,10 +71,10 @@ Glance works out of the box with live Weather, Stocks, and World data (no API ke
      # Terminal 1 — Go API (reads config/dashboard.config.json live on every request)
      npm run dev:api
 
-     # Terminal 2 — Vite dev server with HMR (port 5173)
+     # Terminal 2 — Vite dev server with HMR (port 4173)
      npm run dev
      ```
-     Open `http://localhost:5173`.
+     Open `http://localhost:4173`.
 
 ---
 
