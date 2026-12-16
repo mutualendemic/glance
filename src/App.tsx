@@ -1558,20 +1558,6 @@ function DashboardShell(props: DashboardShellProps) {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {props.showGoogleLogin ? (
-        <a
-          class="anonymous-login-link"
-          href="/api/auth?action=google_login"
-          title="Sign in with Google"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
-          </svg>
-          <span>Sign in</span>
-        </a>
-      ) : null}
-
       <div
         class="carousel-track"
         style={{
@@ -1830,7 +1816,7 @@ function DashboardShell(props: DashboardShellProps) {
       </div>
 
       {/* Vertical side rail dashboard switcher + minimalist auto-rotate countdown pill */}
-      {enabledSlideList.length > 1 ? (
+      {enabledSlideList.length > 1 || props.showGoogleLogin ? (
       <div class="carousel-rail-wrap">
         <nav
           class={
@@ -2152,6 +2138,23 @@ function DashboardShell(props: DashboardShellProps) {
             <path d="M8 7l3-4h2l3 4M10 12h4M10 16h4" />
           </svg>
         </button>
+        ) : null}
+        {props.showGoogleLogin ? (
+          <>
+            <div class="rail-separator" style={{ order: 104 }} aria-hidden="true" />
+            <a
+              class="rail-btn"
+              style={{ order: 105 }}
+              href="/api/auth?action=google_login"
+              title="Sign in with Google"
+              aria-label="Sign in with Google"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ctrl-svg" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+              </svg>
+            </a>
+          </>
         ) : null}
         {props.allowSettings ? (
           <>
