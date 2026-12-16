@@ -498,7 +498,11 @@ export function App() {
           setAuthState('unlocked');
           return;
         }
-        clearCachedDashboardData();
+        // Wipe cached data only when an account identity actually changed.
+        // Guest/locked reloads must keep the browser stream-check cache.
+        if (readStorage(AUTH_ACCOUNT_STORAGE_KEY)) {
+          clearCachedDashboardData();
+        }
         removeStorageKeys([AUTH_ACCOUNT_STORAGE_KEY]);
         setIsMisconfigured(Boolean(json && json.misconfigured));
         setAuthInitError(null);
@@ -506,8 +510,7 @@ export function App() {
       })
       .catch(function () {
         if (cancelled) return;
-        clearCachedDashboardData();
-        removeStorageKeys([AUTH_ACCOUNT_STORAGE_KEY]);
+        // Transient auth failures must not discard cached stream checks.
         setIsMisconfigured(false);
         setAuthInitError('Unable to verify session — enter PIN to retry');
         setAuthState('locked');

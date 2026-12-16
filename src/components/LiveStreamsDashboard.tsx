@@ -76,6 +76,8 @@ interface LiveStreamsDashboardProps {
 
 var STREAM_PROBE_CONCURRENCY = 4;
 var STREAM_PROBE_TIMEOUT_MS = 5000;
+var STREAM_DASH_PROBE_TIMEOUT_MS = 2500;
+var DASH_PLAYBACK_START_TIMEOUT_MS = 5000;
 var STREAM_PROBE_MAX_MANIFEST_CHARS = 1024 * 1024;
 
 function createProbeRequest(parentSignal: AbortSignal) {
@@ -250,10 +252,20 @@ function firstDASHResource(body: string, manifestURL: string): string | null {
 }
 
 async function probeDASH(url: string, parentSignal: AbortSignal): Promise<boolean> {
-  var body = await fetchProbeManifest(url, parentSignal);
-  if (!body || body.indexOf('<MPD') < 0) return false;
-  var resourceURL = firstDASHResource(body, url);
-  return resourceURL ? probeDirectResource(resourceURL, parentSignal) : false;
+  var controller = new AbortController();
+  var abortFromParent = function () { controller.abort(); };
+  parentSignal.addEventListener('abort', abortFromParent);
+  if (parentSignal.aborted) controller.abort();
+  var timeout = window.setTimeout(function () { controller.abort(); }, STREAM_DASH_PROBE_TIMEOUT_MS);
+  try {
+    var body = await fetchProbeManifest(url, controller.signal);
+    if (!body || body.indexOf('<MPD') < 0 || controller.signal.aborted) return false;
+    var resourceURL = firstDASHResource(body, url);
+    return resourceURL ? probeDirectResource(resourceURL, controller.signal) : false;
+  } finally {
+    window.clearTimeout(timeout);
+    parentSignal.removeEventListener('abort', abortFromParent);
+  }
 }
 
 function preflightDirectStream(stream: LiveStream, signal: AbortSignal): Promise<boolean> {
@@ -303,6 +315,14 @@ function LiveStreamTile(props: LiveStreamTileProps) {
       var nativePlayback = false;
       var hlsStarted = false;
       var dashStarted = false;
+      var dashStartupTimeout: number | null = null;
+
+      function clearDashStartupTimeout() {
+        if (dashStartupTimeout !== null) {
+          window.clearTimeout(dashStartupTimeout);
+          dashStartupTimeout = null;
+        }
+      }
       mediaElement.muted = !props.audible;
       mediaElement.defaultMuted = !props.audible;
       mediaElement.autoplay = true;
@@ -313,16 +333,19 @@ function LiveStreamTile(props: LiveStreamTileProps) {
       function markPlaying() {
         if (!alive) return;
         setIsPaused(false);
-        setStatus(
-          mediaElement.videoWidth > 0
-            ? 'LIVE ' + String(mediaElement.videoWidth) + '×' + String(mediaElement.videoHeight)
-            : 'Playing · waiting for picture'
-        );
+        // DASH can report playback before any frame decodes, so only real
+        // picture dimensions stop the fail-fast watchdog.
+        if (mediaElement.videoWidth > 0) {
+          clearDashStartupTimeout();
+          setStatus('LIVE ' + String(mediaElement.videoWidth) + '×' + String(mediaElement.videoHeight));
+          return;
+        }
+        setStatus('Playing · waiting for picture');
       }
       function markVideoFrame() {
-        if (alive && mediaElement.videoWidth > 0) {
-          setStatus('LIVE ' + String(mediaElement.videoWidth) + '×' + String(mediaElement.videoHeight));
-        }
+        if (!alive || mediaElement.videoWidth <= 0) return;
+        clearDashStartupTimeout();
+        setStatus('LIVE ' + String(mediaElement.videoWidth) + '×' + String(mediaElement.videoHeight));
       }
       function markPaused() {
         if (!alive || mediaElement.videoWidth <= 0) return;
@@ -336,6 +359,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
       }
       function markFailed(detail?: string) {
         if (!alive) return;
+        clearDashStartupTimeout();
         if (nativePlayback && !hlsStarted) {
           nativePlayback = false;
           startHlsPlayback();
@@ -352,6 +376,12 @@ function LiveStreamTile(props: LiveStreamTileProps) {
         if (!alive || dashStarted) return;
         dashStarted = true;
         setStatus('Loading DASH');
+        dashStartupTimeout = window.setTimeout(function () {
+          dashStartupTimeout = null;
+          if (!alive) return;
+          if (mediaElement.videoWidth > 0) return;
+          markFailed('DASH playback timed out');
+        }, DASH_PLAYBACK_START_TIMEOUT_MS);
         import('dashjs')
           .then(function (dashModule) {
             if (!alive) return;
@@ -463,6 +493,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
         mediaElement.removeEventListener('loadeddata', markVideoFrame);
         mediaElement.removeEventListener('resize', markVideoFrame);
         mediaElement.removeEventListener('error', markMediaFailed);
+        if (dashStartupTimeout !== null) window.clearTimeout(dashStartupTimeout);
         if (hls) hls.destroy();
         if (dashPlayer) dashPlayer.destroy();
         mediaElement.pause();
@@ -670,6 +701,10 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   var setRetryKey = _retryState[1];
   var swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   var lastRetryHandledRef = useRef(0);
+  // Streams that failed playback stay hidden even while probes keep re-emitting the list.
+  var hiddenStreamURLsRef = useRef<{ [url: string]: boolean }>({});
+  // Confirmed streams keep their first position; new confirmations are appended so tiles never reshuffle.
+  var confirmedOrderRef = useRef<string[]>([]);
   var suppressSwipeClickRef = useRef(false);
   var gridRef = useRef<HTMLElement>(null);
   var _gridLayoutState = useState({ columns: 2, rows: 2 });
@@ -682,10 +717,16 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
       var cancelled = false;
       var forceRecheck = retryKey > lastRetryHandledRef.current;
       if (forceRecheck) lastRetryHandledRef.current = retryKey;
+      var previouslyConfirmed: { [url: string]: boolean } = {};
+      if (forceRecheck) {
+        streams.forEach(function (stream) { previouslyConfirmed[stream.url] = true; });
+      }
+      hiddenStreamURLsRef.current = {};
+      if (!forceRecheck) confirmedOrderRef.current = [];
       var probeController = new AbortController();
       setLoading(true);
       setError(null);
-      setStreams([]);
+      if (!forceRecheck) setStreams([]);
       setProbeProgress({ done: 0, total: 0 });
       var requestParams = new URLSearchParams();
       if (selectedSource) requestParams.set('source_id', selectedSource);
@@ -712,6 +753,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
           }
           setStartIndex(0);
           if (list.length === 0) {
+            setStreams([]);
             if (availableSources.length > 0 && availableSources.every(function (source) { return !source.enabled; })) {
               setError('Enable an M3U source in Dashboard settings to load channels.');
             } else {
@@ -724,19 +766,42 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
           if (forceRecheck) removeStorageKeys([streamStatusCacheKey(cacheSource)]);
           var cache = forceRecheck ? {} : readStreamStatusCache(cacheSource);
           var results = new Array<boolean>(list.length).fill(false);
+          var settled = new Array<boolean>(list.length).fill(false);
           var pending: number[] = [];
           var checked = 0;
           list.forEach(function (stream, index) {
             var cached = cache[streamFingerprint(stream.url)];
             if (cached && Date.now() - cached.checkedAt < STREAM_STATUS_TTL_MS) {
               results[index] = cached.available;
+              settled[index] = true;
               checked += 1;
             } else {
               pending.push(index);
             }
           });
+          function currentlyAvailableStreams() {
+            var hidden = hiddenStreamURLsRef.current;
+            var byURL: { [url: string]: LiveStream } = {};
+            list.forEach(function (stream) { byURL[stream.url] = stream; });
+            var seen: { [url: string]: boolean } = {};
+            // Keep the existing confirmed order, dropping hidden or vanished streams.
+            var nextOrder = confirmedOrderRef.current.filter(function (url) {
+              if (!byURL[url] || hidden[url] || seen[url]) return false;
+              seen[url] = true;
+              return true;
+            });
+            // Append newly confirmed streams after the already validated ones.
+            list.forEach(function (stream, index) {
+              if (seen[stream.url] || hidden[stream.url]) return;
+              if (!results[index] && (settled[index] || !previouslyConfirmed[stream.url])) return;
+              seen[stream.url] = true;
+              nextOrder.push(stream.url);
+            });
+            confirmedOrderRef.current = nextOrder;
+            return nextOrder.map(function (url) { return byURL[url]; });
+          }
           setProbeProgress({ done: checked, total: list.length });
-          setStreams(list.filter(function (_stream, index) { return results[index]; }));
+          setStreams(currentlyAvailableStreams());
           if (pending.length === 0) {
             if (!results.some(function (available) { return available; })) {
               setError('No streams passed the browser availability check. Failed, CORS-blocked, and timed-out streams are hidden.');
@@ -758,11 +823,12 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
               }
               if (cancelled) return;
               results[index] = available;
+              settled[index] = true;
               cache[streamFingerprint(list[index].url)] = { available: available, checkedAt: Date.now() };
               saveStreamStatusCache(selectedSource || payload.activeSource || 'server', cache);
               checked += 1;
               setProbeProgress({ done: checked, total: list.length });
-              setStreams(list.filter(function (_stream, resultIndex) { return results[resultIndex]; }));
+              setStreams(currentlyAvailableStreams());
             }
           }
           var workers = [];
@@ -899,6 +965,7 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   }
 
   function hideUnavailableStream(url: string) {
+    hiddenStreamURLsRef.current[url] = true;
     var cache = readStreamStatusCache(selectedSource || 'server');
     cache[streamFingerprint(url)] = { available: false, checkedAt: Date.now() };
     saveStreamStatusCache(selectedSource || 'server', cache);
