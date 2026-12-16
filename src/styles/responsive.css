@@ -1194,8 +1194,20 @@
   }
 
   .stocks-hero-top {
+    flex-wrap: wrap;
     align-items: flex-end;
     margin-bottom: 5px;
+    row-gap: 5px;
+  }
+
+  /* Portrait stocks: keep the controls toolbar on its own row so it never covers the price/change. */
+  .stocks-hero-top > .hero-top-center {
+    position: static;
+    flex: 0 0 100%;
+    order: -1;
+    display: flex;
+    justify-content: flex-end;
+    transform: none;
   }
 
   .stocks-hero-left {
@@ -1845,6 +1857,23 @@
     width: 58px;
     height: 58px;
     font-size: 23px;
+  }
+}
+
+/* Portrait tablets: keep the stocks controls on their own row above the quote header. */
+@media (orientation: portrait) and (min-width: 761px) {
+  .stocks-hero-top {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .stocks-hero-top > .hero-top-center {
+    position: static;
+    flex: 0 0 100%;
+    order: -1;
+    display: flex;
+    justify-content: flex-end;
+    transform: none;
   }
 }
 
