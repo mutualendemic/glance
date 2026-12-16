@@ -54,6 +54,8 @@ interface NewsFeedColumnProps {
   accent: string;
   nowMs: number;
   itemsPerPage: number;
+  onPreviousFeed: () => void;
+  onNextFeed: () => void;
 }
 
 function NewsFeedColumn(props: NewsFeedColumnProps) {
@@ -66,6 +68,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
   var pageIndex = _pageState[0];
   var setPageIndex = _pageState[1];
   var sliderRef = useRef<HTMLDivElement | null>(null);
+  var touchStartRef = useRef<{ x: number; y: number } | null>(null);
   var pageCount = Math.max(1, Math.ceil(items.length / props.itemsPerPage));
 
   function goToPage(index: number) {
@@ -132,6 +135,23 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
             onScroll={function (event) {
               var slider = event.currentTarget as HTMLDivElement;
               if (slider.clientWidth > 0) setPageIndex(Math.round(slider.scrollLeft / slider.clientWidth));
+            }}
+            onTouchStart={function (event) {
+              var touch = event.touches[0];
+              if (touch) touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+            }}
+            onTouchEnd={function (event) {
+              var start = touchStartRef.current;
+              touchStartRef.current = null;
+              var touch = event.changedTouches[0];
+              var slider = sliderRef.current;
+              if (!start || !touch || !slider || slider.clientWidth <= 0) return;
+              var deltaX = touch.clientX - start.x;
+              var deltaY = touch.clientY - start.y;
+              var currentPage = Math.round(slider.scrollLeft / slider.clientWidth);
+              if (Math.abs(deltaX) <= 50 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+              if (deltaX < 0 && currentPage >= pageCount - 1) props.onNextFeed();
+              else if (deltaX > 0 && currentPage <= 0) props.onPreviousFeed();
             }}
           >
             <div class="news-items-track">
@@ -415,6 +435,8 @@ export function NewsDashboard(props: NewsDashboardProps) {
                 accent={FEED_ACCENTS[feedPageIndex % FEED_ACCENTS.length]}
                 nowMs={nowMs}
                 itemsPerPage={itemsPerGrid}
+                onPreviousFeed={function () { navigateFeedPage(-1); }}
+                onNextFeed={function () { navigateFeedPage(1); }}
               />
             ) : null}
           </div>
