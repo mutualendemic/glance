@@ -23,6 +23,7 @@ var CROSSFADE_MS = 950;
 
 interface PhotosDashboardProps {
   isActive: boolean;
+  paused?: boolean;
   preload?: boolean;
   slideIntervalSeconds?: number;
   holidayThemes?: { [id: string]: HolidayThemeConfig };
@@ -656,7 +657,7 @@ export function PhotosDashboard(props: PhotosDashboardProps) {
   // Shuffle & advance to the next collage on the configured interval while Photos slide is active
   useEffect(
     function () {
-      if (!props.isActive || deck.length <= 1) {
+      if (!props.isActive || props.paused || deck.length <= 1) {
         return;
       }
       // Preload upcoming collage immediately
@@ -670,7 +671,7 @@ export function PhotosDashboard(props: PhotosDashboardProps) {
         window.clearTimeout(timerId);
       };
     },
-    [props.isActive, deck, frameIdx, timerResetTick, photoIntervalMs]
+    [props.isActive, props.paused, deck, frameIdx, timerResetTick, photoIntervalMs]
   );
 
   // Fetch EXIF locations lazily for the current & upcoming collage frames
