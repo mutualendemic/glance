@@ -2430,3 +2430,76 @@
     align-items: center;
   }
 }
+
+/* Show the complete default currency set in a compact two-column mobile grid. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .world-fx-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(56px, 9vh);
+    gap: 6px;
+    flex: 0 0 auto;
+    max-height: 32%;
+    margin-top: 6px;
+    padding: 0 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+
+  .world-fx-row .world-fx-card,
+  .world-fx-row.world-fx-row-compact .world-fx-card {
+    min-width: 0;
+    min-height: 0;
+    padding: 5px 7px;
+    margin: 0;
+    border-radius: 10px;
+  }
+
+  .world-fx-row .world-fx-top,
+  .world-fx-row.world-fx-row-compact .world-fx-top {
+    margin-bottom: 2px;
+  }
+
+  .world-fx-row .world-fx-badge,
+  .world-fx-row.world-fx-row-compact .world-fx-badge {
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    font-size: 8px;
+  }
+
+  .world-fx-row .world-fx-pair,
+  .world-fx-row.world-fx-row-compact .world-fx-pair {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+
+  .world-fx-row .stock-pct-badge,
+  .world-fx-row.world-fx-row-compact .stock-pct-badge {
+    padding: 1px 3px;
+    font-size: 8px;
+  }
+
+  .world-fx-row .world-fx-mid,
+  .world-fx-row.world-fx-row-compact .world-fx-mid {
+    margin-bottom: 1px;
+  }
+
+  .world-fx-row .world-fx-rate,
+  .world-fx-row.world-fx-row-compact .world-fx-rate {
+    font-size: 17px;
+  }
+
+  .world-fx-row .world-fx-spark,
+  .world-fx-row.world-fx-row-compact .world-fx-spark {
+    width: 36px;
+    height: 18px;
+    margin-left: 3px;
+  }
+
+  .world-fx-row .world-fx-sub,
+  .world-fx-row.world-fx-row-compact .world-fx-sub {
+    font-size: 8px;
+  }
+}
