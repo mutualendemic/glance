@@ -773,7 +773,7 @@ function DashboardShell(props: DashboardShellProps) {
   // timer reads) and defer the state updates until shortly after release: a
   // dashboard-wide re-render mid-gesture stalls finger-following drags (e.g. the
   // calendar month strip) on the iPad mini 2.
-  function recordUserActivity() {
+  function recordUserActivity(pauseRotation: boolean = true) {
     var now = Date.now();
     // Any activity while the dashboards are woken at night keeps them up
     if (ambientWakeUntilRef.current > now) {
@@ -784,7 +784,7 @@ function DashboardShell(props: DashboardShellProps) {
       gestureActiveRef.current = false;
     }
     if (gestureActiveRef.current) {
-      if (autoRotateRef.current && manualPauseSecRef.current > 0) {
+      if (pauseRotation && autoRotateRef.current && manualPauseSecRef.current > 0) {
         manualPauseUntilRef.current = now + manualPauseSecRef.current * 1000;
       }
       gesturePendingRef.current = true;
@@ -796,12 +796,12 @@ function DashboardShell(props: DashboardShellProps) {
         return n + 1;
       });
     }
-    pauseAutoRotate();
+    if (pauseRotation) pauseAutoRotate();
   }
 
   function handleManualSlideSelect(nextSlide: number) {
-    // Switching dashboards must not silently resume an explicit carousel pause.
-    recordUserActivity();
+    // A rail selection starts the selected slide's timer; it does not pause auto-rotation.
+    recordUserActivity(false);
     setActiveSlide(nextSlide);
   }
 
@@ -825,8 +825,13 @@ function DashboardShell(props: DashboardShellProps) {
       return Boolean(target && typeof target.closest === 'function' && target.closest('[data-carousel-toggle]'));
     }
 
+    function isSlideNavigationEvent(e: Event): boolean {
+      var target = e.target as Element | null;
+      return Boolean(target && typeof target.closest === 'function' && target.closest('.carousel-rail'));
+    }
+
     function handleInteraction(e: Event) {
-      if (isCarouselToggleEvent(e) || (e && e.isTrusted === false)) return;
+      if (isCarouselToggleEvent(e) || isSlideNavigationEvent(e) || (e && e.isTrusted === false)) return;
       if (e.type === 'touchstart') {
         gestureActiveRef.current = true;
         gestureStartMsRef.current = Date.now();
@@ -840,7 +845,7 @@ function DashboardShell(props: DashboardShellProps) {
 
     // Apply the deferred activity once the gesture (and its ~300ms snap) is over
     function handleGestureEnd(e: Event) {
-      if (isCarouselToggleEvent(e) || (e && e.isTrusted === false)) return;
+      if (isCarouselToggleEvent(e) || isSlideNavigationEvent(e) || (e && e.isTrusted === false)) return;
       if (e.type === 'touchend' && (e as TouchEvent).touches && (e as TouchEvent).touches.length > 0) {
         return;
       }
