@@ -8,7 +8,6 @@ var XTREAM_EPG_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 var XTREAM_EPG_CACHE_MAX_ENTRIES = 1800;
 
 var XTREAM_API_URL = '/api/xtream';
-var XTREAM_PRELOAD_CHUNK = 5;
 
 interface XtreamDashboardProps {
   isActive: boolean;
@@ -121,6 +120,12 @@ function findCurrentProgram(programs: XtreamProgram[], now: number): XtreamProgr
   });
 }
 
+// Providers return channel names with accented/symbol characters that break grid previews.
+var previewSafeChannelName = /^[A-Za-z0-9 .,:;!?'"&()+\-_/|#]*$/;
+function channelNameAllowsPreview(name: string): boolean {
+  return previewSafeChannelName.test(name);
+}
+
 function XtreamChannelPreview(props: {
   channel: XtreamChannel;
   programTitle?: string;
@@ -136,10 +141,13 @@ function XtreamChannelPreview(props: {
   var _statusState = useState('Connecting…');
   var status = _statusState[0];
   var setStatus = _statusState[1];
+  var _failedState = useState(false);
+  var failed = _failedState[0];
+  var setFailed = _failedState[1];
 
   useEffect(function () {
     if (props.snapshot) { setStatus(''); return; }
-    if (props.alreadyAttempted) { setStatus(props.failureMessage || 'Preview already captured'); return; }
+    if (props.alreadyAttempted) { setFailed(Boolean(props.failureMessage)); setStatus(props.failureMessage || 'Preview already captured'); return; }
     var video = videoRef.current;
     if (!video) return;
     var activeVideo = video;
@@ -184,7 +192,7 @@ function XtreamChannelPreview(props: {
       if (captureTimer !== null) window.clearTimeout(captureTimer);
       if (watchdogTimer !== null) window.clearTimeout(watchdogTimer);
       if (image) props.onSnapshot(props.channel.streamId, image);
-      if (failure) setStatus(failure);
+      if (failure) { setFailed(true); setStatus(failure); }
       stopPreview().then(function () {
         props.onPreviewComplete(props.channel.streamId, failure);
       });
@@ -235,6 +243,7 @@ function XtreamChannelPreview(props: {
       if (started || cancelled || finished) return;
       started = true;
       startedAt = Date.now();
+      setFailed(false);
       setStatus('Loading one frame…');
       activeVideo.crossOrigin = 'anonymous';
       activeVideo.muted = true;
@@ -286,14 +295,10 @@ function XtreamChannelPreview(props: {
     props.registerPreview(props.channel.streamId, { start: startPreview, stop: stopPreview });
     return function () {
       props.registerPreview(props.channel.streamId, null);
-      if (!finished) {
-        finished = true;
-        stopPreview().then(function () { props.onPreviewComplete(props.channel.streamId, 'Preview cancelled'); });
-      } else {
-        stopPreview();
-      }
+      finished = true;
+      stopPreview();
     };
-  }, [props.channel.streamUrl, props.channel.streamFormat, props.snapshot]);
+  }, [props.channel.streamUrl, props.channel.streamFormat]);
 
   function selectChannel() { props.onSelect(); }
   function selectOnKey(event: KeyboardEvent) {
@@ -304,7 +309,7 @@ function XtreamChannelPreview(props: {
     <div class="xtream-channel-preview">
       <video ref={videoRef} muted playsInline autoplay preload="auto" />
       {props.snapshot ? <img class="xtream-channel-snapshot" src={props.snapshot} alt="" decoding="async" /> : null}
-      {!props.snapshot && status ? <span class="xtream-preview-status">{status}</span> : null}
+      {!props.snapshot && status ? <span class="xtream-preview-status">{failed ? null : <span class="xtream-tile-spinner" aria-hidden="true" />}{status}</span> : null}
     </div>
     <div class="xtream-channel-tile-info"><strong>{props.channel.name}</strong><small>{props.programTitle || 'Programme guide loading…'}</small></div>
   </article>;
@@ -323,6 +328,12 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var _viewState = useState<XtreamView>('categories');
   var view = _viewState[0];
   var setView = _viewState[1];
+  var _gridPlayerOpenState = useState(false);
+  var gridPlayerOpen = _gridPlayerOpenState[0];
+  var setGridPlayerOpen = _gridPlayerOpenState[1];
+  var _previewGridEpochState = useState(0);
+  var previewGridEpoch = _previewGridEpochState[0];
+  var setPreviewGridEpoch = _previewGridEpochState[1];
   var _pageState = useState(0);
   var page = _pageState[0];
   var setPage = _pageState[1];
@@ -411,20 +422,85 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var settledPreviews = _settledPreviewsState[0];
   var setSettledPreviews = _settledPreviewsState[1];
   var openingChannelRef = useRef(false);
+  var previewQueueRef = useRef<string[]>([]);
+  var activePreviewIdRef = useRef('');
+  var pumpTimerRef = useRef<number | null>(null);
   var playbackRetryCountRef = useRef(0);
   var fullEpgFetchedRef = useRef<Record<string, boolean>>({});
   var categoriesPageRef = useRef(0);
 
+  // Defer the pump so a whole batch of unmounts/mounts settles before the next tile starts.
+  function schedulePumpPreview() {
+    if (pumpTimerRef.current !== null) return;
+    pumpTimerRef.current = window.setTimeout(function () {
+      pumpTimerRef.current = null;
+      pumpPreview();
+    }, 0);
+  }
+
+  // Start the next queued tile only when no other preview is currently running.
+  function pumpPreview() {
+    if (openingChannelRef.current || activePreviewIdRef.current) return;
+    while (previewQueueRef.current.length > 0) {
+      var nextId = previewQueueRef.current.shift() as string;
+      var nextControls = previewControlsRef.current[nextId];
+      if (!nextControls) continue;
+      if (attemptedPreviewRef.current[nextId] || previewSnapshotsRef.current[nextId]) continue;
+      attemptedPreviewRef.current[nextId] = true;
+      activePreviewIdRef.current = nextId;
+      nextControls.start();
+      return;
+    }
+  }
+
+  // Interrupted (not failed, not captured) previews can be retried on the next visit.
+  function releaseInterruptedPreview(streamId: string) {
+    delete attemptedPreviewRef.current[streamId];
+    setSettledPreviews(function (current) {
+      if (!current[streamId]) return current;
+      var next = Object.assign({}, current);
+      delete next[streamId];
+      return next;
+    });
+  }
+
+  function markInterruptedPreviewsForRetry() {
+    var interrupted = Object.keys(previewControlsRef.current).filter(function (streamId) {
+      return !previewSnapshotsRef.current[streamId] && !previewFailuresRef.current[streamId];
+    });
+    if (interrupted.length === 0) return;
+    interrupted.forEach(function (streamId) { delete attemptedPreviewRef.current[streamId]; });
+    setSettledPreviews(function (current) {
+      var next = Object.assign({}, current);
+      interrupted.forEach(function (streamId) { delete next[streamId]; });
+      return next;
+    });
+  }
+
   function registerPreview(streamId: string, controls: XtreamPreviewControls | null) {
     if (controls) {
+      // A selected channel owns the player now; never start/register another grid preview.
+      if (openingChannelRef.current) {
+        controls.stop().catch(function () {});
+        return;
+      }
       previewControlsRef.current[streamId] = controls;
       if (!attemptedPreviewRef.current[streamId] && !previewSnapshotsRef.current[streamId]) {
-        attemptedPreviewRef.current[streamId] = true;
-        controls.start();
+        if (previewQueueRef.current.indexOf(streamId) < 0) previewQueueRef.current.push(streamId);
+        pumpPreview();
       }
       return;
     }
     delete previewControlsRef.current[streamId];
+    var queuedIndex = previewQueueRef.current.indexOf(streamId);
+    if (queuedIndex >= 0) previewQueueRef.current.splice(queuedIndex, 1);
+    var wasActive = activePreviewIdRef.current === streamId;
+    if (wasActive) activePreviewIdRef.current = '';
+    // Leaving the grid mid-preview is not a result; retry it on the next visit.
+    if (!previewSnapshotsRef.current[streamId] && !previewFailuresRef.current[streamId]) {
+      releaseInterruptedPreview(streamId);
+    }
+    if (wasActive) schedulePumpPreview();
   }
 
   function markPreviewSettled(streamId: string) {
@@ -437,11 +513,19 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   }
 
   function completePreview(streamId: string, failure?: string) {
+    if (activePreviewIdRef.current === streamId) activePreviewIdRef.current = '';
+    if (failure === 'Preview cancelled') {
+      // An interrupted preview is not a failure: clear it so the tile retries when shown again.
+      releaseInterruptedPreview(streamId);
+      pumpPreview();
+      return;
+    }
     if (failure && attemptedPreviewRef.current[streamId]) {
       previewFailuresRef.current[streamId] = failure;
       setPreviewFailures(Object.assign({}, previewFailuresRef.current));
     }
     markPreviewSettled(streamId);
+    pumpPreview();
   }
 
   function savePreviewSnapshot(streamId: string, image: string) {
@@ -461,6 +545,9 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     cancelPreviewJobs();
     previewControlsRef.current = {};
     attemptedPreviewRef.current = {};
+    previewQueueRef.current = [];
+    activePreviewIdRef.current = '';
+    if (pumpTimerRef.current !== null) { window.clearTimeout(pumpTimerRef.current); pumpTimerRef.current = null; }
     previewSnapshotsRef.current = {};
     previewFailuresRef.current = {};
     setPreviewSnapshots({});
@@ -676,16 +763,16 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
 
   useEffect(function () {
     setPlaybackReady(false);
-    if (!props.isActive || view !== 'detail' || !selectedStreamId) return;
+    if (!props.isActive || (view !== 'detail' && !gridPlayerOpen) || !selectedStreamId) return;
     setVideoStatus('Waiting for preview streams to close…');
     var timer = window.setTimeout(function () { setPlaybackReady(true); }, 900);
     return function () { window.clearTimeout(timer); };
-  }, [props.isActive, view, selectedStreamId, playbackAttempt, playbackRequest]);
+  }, [props.isActive, view, gridPlayerOpen, selectedStreamId, playbackAttempt, playbackRequest]);
 
   useEffect(
     function () {
       var video = videoRef.current;
-      if (!props.isActive || view !== 'detail' || !playbackReady || !selectedChannel || !video) return;
+      if (!props.isActive || (view !== 'detail' && !gridPlayerOpen) || !playbackReady || !selectedChannel || !video) return;
       var activeVideo = video;
       var activeChannel = selectedChannel;
       var cancelled = false;
@@ -805,12 +892,19 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
         activeVideo.removeEventListener('playing', markLive);
         activeVideo.removeEventListener('error', markMediaError);
         if (hls) hls.destroy();
+        if (mpegtsPlayer) {
+          mpegtsPlayer.pause();
+          mpegtsPlayer.unload();
+          mpegtsPlayer.detachMediaElement();
+          mpegtsPlayer.destroy();
+          mpegtsPlayer = null;
+        }
         activeVideo.pause();
         activeVideo.removeAttribute('src');
         activeVideo.load();
       };
     },
-    [props.isActive, view, playbackReady, playbackAttempt, playbackRequest, selectedChannel ? selectedChannel.streamUrl : '', selectedChannel ? selectedChannel.streamFormat : '']
+    [props.isActive, view, gridPlayerOpen, playbackReady, playbackAttempt, playbackRequest, selectedChannel ? selectedChannel.streamUrl : '', selectedChannel ? selectedChannel.streamFormat : '']
   );
 
   useEffect(function () {
@@ -819,7 +913,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   }, [muted]);
 
   var filteredChannels = channels.filter(function (channel) {
-    return channel.name.toLowerCase().indexOf(search.trim().toLowerCase()) >= 0;
+    return channelNameAllowsPreview(channel.name) && channel.name.toLowerCase().indexOf(search.trim().toLowerCase()) >= 0;
   });
   var selectedSourceStatus = sources.find(function (source) { return source.id === selectedSource; }) || null;
   var allowedCategoryIDs = selectedSourceStatus && selectedSourceStatus.categoriesConfigured ? selectedSourceStatus.categoryIds || [] : null;
@@ -828,12 +922,6 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var channelPages = Math.max(1, Math.ceil(filteredChannels.length / tileCount));
   var visibleCategoryTiles = visibleCategories.slice(page * tileCount, (page + 1) * tileCount);
   var visibleChannelTiles = filteredChannels.slice(page * tileCount, (page + 1) * tileCount);
-  var visibleChannelIds: Record<string, boolean> = {};
-  visibleChannelTiles.forEach(function (channel) { visibleChannelIds[channel.streamId] = true; });
-  // Preload in chunks so the provider never sees more than XTREAM_PRELOAD_CHUNK extra connections.
-  var preloadChannelTiles = view === 'channels' ? filteredChannels.filter(function (channel) {
-    return !visibleChannelIds[channel.streamId] && !settledPreviews[channel.streamId];
-  }).slice(0, XTREAM_PRELOAD_CHUNK) : [];
   var settledChannelCount = visibleChannelTiles.filter(function (channel) { return Boolean(settledPreviews[channel.streamId]); }).length;
   var gridPreparing = view === 'channels' && visibleChannelTiles.length > 0 && settledChannelCount < visibleChannelTiles.length;
   var manageCategories = categories.slice(page * tileCount, (page + 1) * tileCount);
@@ -844,7 +932,9 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   });
 
   function handleCategoryChange(event: Event) {
-    resetPreviewCollection();
+    markInterruptedPreviewsForRetry();
+    cancelPreviewJobs();
+    activePreviewIdRef.current = '';
     setChannels([]);
     setChannelsCategoryId('');
     setCategoryId((event.currentTarget as HTMLSelectElement).value);
@@ -891,37 +981,60 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
       return;
     }
     var count = view === 'categories' ? categoryPages : view === 'manage' ? Math.max(1, Math.ceil(categories.length / tileCount)) : channelPages;
+    if (view === 'channels') {
+      // Cancel the running preview; finished stills stay, interrupted ones retry on arrival.
+      markInterruptedPreviewsForRetry();
+      cancelPreviewJobs();
+      activePreviewIdRef.current = '';
+      previewQueueRef.current = [];
+    }
     setPage(function (current) { return (current + direction + count) % count; });
   }
 
   function openChannelMatrix() {
     var index = filteredChannels.findIndex(function (channel) { return channel.streamId === selectedStreamId; });
+    // Leaving detail tears down the player; keep finished stills, retry interrupted ones.
+    markInterruptedPreviewsForRetry();
+    cancelPreviewJobs();
+    activePreviewIdRef.current = '';
+    setPlaybackReady(false);
     setView('channels');
     setPage(index >= 0 ? Math.floor(index / tileCount) : 0);
   }
 
   function openChannel(channel: XtreamChannel) {
-    if (openingChannelRef.current || gridPreparing) return;
+    if (openingChannelRef.current) return;
     openingChannelRef.current = true;
     var stopFunctions = Object.keys(previewControlsRef.current).map(function (streamId) {
       return previewControlsRef.current[streamId].stop;
     });
-    Promise.all(stopFunctions.map(function (stop) {
+    var stopPromises = stopFunctions.map(function (stop) {
       try { return stop().catch(function () {}); }
       catch (_error) { return Promise.resolve(); }
-    })).then(function () {
+    });
+    // Stop every grid preview before starting the selected full-view player.
+    // The preview registry rejects any tile effects that race this transition.
+    // Drop pending preloads and stop the running one; the player owns the streams now.
+    previewQueueRef.current = [];
+    if (pumpTimerRef.current !== null) { window.clearTimeout(pumpTimerRef.current); pumpTimerRef.current = null; }
+    markInterruptedPreviewsForRetry();
+    activePreviewIdRef.current = '';
+    setPlaybackReady(false);
+    setPlaybackAttempt(0);
+    setPlaybackRequest(function (current) { return current + 1; });
+    setVideoStatus('Loading…');
+    setSelectedStreamId(channel.streamId);
+    setGridPlayerOpen(true);
+    Promise.all(stopPromises).then(function () {
       openingChannelRef.current = false;
-      setPlaybackReady(false);
-      setPlaybackAttempt(0);
-      setPlaybackRequest(function (current) { return current + 1; });
-      setSelectedStreamId(channel.streamId);
-      setView('detail');
     });
   }
 
   function openCategory(category: XtreamCategory) {
     categoriesPageRef.current = page;
-    resetPreviewCollection();
+    markInterruptedPreviewsForRetry();
+    cancelPreviewJobs();
+    activePreviewIdRef.current = '';
     setCategoryId(category.categoryId);
     setView('channels');
     setPage(0);
@@ -1066,22 +1179,16 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           </div>
         </section>
       ) : view === 'channels' ? (
-        <section class={gridPreparing ? 'xtream-stage xtream-grid-busy' : 'xtream-stage'} onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Channels in category">
-          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>Categories</button><span>{loading ? 'Loading channels…' : gridPreparing ? 'Preparing channels ' + settledChannelCount + ' / ' + visibleChannelTiles.length + '…' : String(filteredChannels.length) + ' channels · swipe to browse'}</span><strong>Group {page + 1} / {channelPages}</strong></div>
+        <section class="xtream-stage" onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Channels in category">
+          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { cancelPreviewJobs(); setView('categories'); setPage(categoriesPageRef.current); }}>Categories</button><span>{loading ? 'Loading channels…' : gridPreparing ? 'Preparing channels ' + settledChannelCount + ' / ' + visibleChannelTiles.length + '…' : String(filteredChannels.length) + ' channels · swipe to browse'}</span><strong>Group {page + 1} / {channelPages}</strong></div>
           <div class="xtream-tile-grid xtream-channel-grid">
-            {gridPreparing ? <div class="xtream-grid-loader" role="status" aria-live="polite"><span class="xtream-grid-loader-spinner" aria-hidden="true" /><span>Preparing channels {settledChannelCount} / {visibleChannelTiles.length}</span></div> : null}
             {visibleChannelTiles.map(function (channel) {
               var currentTitle = findCurrentProgram(epgCache[channel.streamId]?.programs || [], nowMs)?.title;
-              return <XtreamChannelPreview key={channel.streamId} channel={channel} programTitle={currentTitle || (epgCache[channel.streamId] ? 'No current programme data' : undefined)} snapshot={previewSnapshots[channel.streamId]} alreadyAttempted={Boolean(attemptedPreviewRef.current[channel.streamId])} failureMessage={previewFailures[channel.streamId]} registerPreview={registerPreview} onSnapshot={savePreviewSnapshot} onPreviewComplete={completePreview} onSelect={function () { openChannel(channel); }} />;
+              return <XtreamChannelPreview key={channel.streamId + '-' + previewGridEpoch} channel={channel} programTitle={currentTitle || (epgCache[channel.streamId] ? 'No current programme data' : undefined)} snapshot={previewSnapshots[channel.streamId]} alreadyAttempted={Boolean(attemptedPreviewRef.current[channel.streamId])} failureMessage={previewFailures[channel.streamId]} registerPreview={registerPreview} onSnapshot={savePreviewSnapshot} onPreviewComplete={completePreview} onSelect={function () { openChannel(channel); }} />;
             })}
             {loading && channels.length === 0 ? <div class="xtream-empty">Loading channels…</div> : null}
             {!loading && filteredChannels.length === 0 ? <div class="xtream-empty">No matching channels.</div> : null}
           </div>
-          {preloadChannelTiles.length > 0 ? <div class="xtream-preload-grid" aria-hidden="true">
-            {preloadChannelTiles.map(function (channel) {
-              return <XtreamChannelPreview key={'preload-' + channel.streamId} channel={channel} snapshot={previewSnapshots[channel.streamId]} alreadyAttempted={Boolean(attemptedPreviewRef.current[channel.streamId])} failureMessage={previewFailures[channel.streamId]} registerPreview={registerPreview} onSnapshot={savePreviewSnapshot} onPreviewComplete={completePreview} onSelect={function () {}} />;
-            })}
-          </div> : null}
         </section>
       ) : (
         <div class="xtream-layout" onTouchStart={startSwipe} onTouchEnd={finishSwipe}>
@@ -1172,6 +1279,19 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           </section>
         </div>
       )}
+      {gridPlayerOpen && selectedChannel ? (
+        <div class="xtream-grid-player-overlay" role="dialog" aria-modal="true" aria-label={'Playing ' + selectedChannel.name}>
+          <div class="xtream-grid-player-heading">
+            <strong>{selectedChannel.name}</strong>
+            <button type="button" class="xtream-action" onClick={function () { markInterruptedPreviewsForRetry(); cancelPreviewJobs(); activePreviewIdRef.current = ''; setPlaybackReady(false); setGridPlayerOpen(false); setPreviewGridEpoch(function (current) { return current + 1; }); }}>Close player</button>
+          </div>
+          <video ref={videoRef} class="xtream-grid-player-video" muted={muted} playsInline controls preload="none" />
+          <div class="xtream-grid-player-footer">
+            <span>{videoStatus}</span>
+            <button type="button" class="xtream-action" onClick={toggleMuted}>{muted ? 'Enable sound' : 'Mute'}</button>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
