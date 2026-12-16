@@ -1670,8 +1670,29 @@
     font-size: 10px;
   }
 
-  .news-page-nav {
-    margin-left: 4px;
+  .news-feed-selector,
+  .news-grid-size-control {
+    margin-left: 3px;
+  }
+
+  .news-feed-select,
+  .news-grid-size-select {
+    height: 23px;
+    margin: 0 2px;
+    padding: 0 3px;
+    font-size: 8px;
+  }
+
+  .news-feed-select {
+    max-width: 92px;
+  }
+
+  .news-grid-size-select {
+    max-width: 38px;
+  }
+
+  .news-grid-size-control > span {
+    font-size: 8px;
   }
 
   .news-page-button {
@@ -1680,17 +1701,35 @@
     font-size: 17px;
   }
 
-  .news-page-count {
-    min-width: 30px;
-    margin: 0 2px;
-    font-size: 9px;
-  }
-
   .news-autoplay-toggle {
     min-height: 23px;
     margin-left: 3px;
     padding: 0 4px;
     font-size: 8px;
+  }
+
+  .news-feed-grid {
+    grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+    gap: 4px;
+    margin: 0 0 5px;
+  }
+
+  .news-feed-grid-button {
+    min-height: 28px;
+    padding: 0 8px;
+  }
+
+  .news-feed-grid-dot {
+    flex-basis: 6px;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+  }
+
+  .news-control-bar {
+    min-height: 30px;
+    margin: 0 0 5px;
+    padding: 3px 4px;
   }
 
   .news-header-center {
@@ -1724,7 +1763,7 @@
   }
 
   .news-item {
-    min-height: 64px;
+    min-height: 0;
     padding: 4px 8px;
   }
 
@@ -2228,8 +2267,29 @@
     font-size: 8px;
   }
 
-  .news-page-nav {
-    margin-left: 3px;
+  .news-feed-selector,
+  .news-grid-size-control {
+    margin-left: 2px;
+  }
+
+  .news-feed-select,
+  .news-grid-size-select {
+    height: 20px;
+    margin: 0 1px;
+    padding: 0 2px;
+    font-size: 7px;
+  }
+
+  .news-feed-select {
+    max-width: 74px;
+  }
+
+  .news-grid-size-select {
+    max-width: 34px;
+  }
+
+  .news-grid-size-control > span {
+    font-size: 7px;
   }
 
   .news-page-button {
@@ -2238,17 +2298,35 @@
     font-size: 15px;
   }
 
-  .news-page-count {
-    min-width: 26px;
-    margin: 0 1px;
-    font-size: 8px;
-  }
-
   .news-autoplay-toggle {
     min-height: 20px;
     margin-left: 2px;
     padding: 0 3px;
     font-size: 7px;
+  }
+
+  .news-feed-grid {
+    grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+    gap: 3px;
+    margin: 0 0 3px;
+  }
+
+  .news-feed-grid-button {
+    min-height: 24px;
+    padding: 0 6px;
+  }
+
+  .news-feed-grid-dot {
+    flex-basis: 5px;
+    width: 5px;
+    height: 5px;
+    margin-right: 4px;
+  }
+
+  .news-control-bar {
+    min-height: 26px;
+    margin: 0 0 3px;
+    padding: 2px 3px;
   }
 
   .news-header-center {
@@ -2288,7 +2366,7 @@
   }
 
   .news-item {
-    min-height: 52px;
+    min-height: 0;
     padding: 3px 6px;
   }
 

@@ -4,9 +4,12 @@ import { MONTHS_LONG, formatTimeAgo } from '../utils/time';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import { QRCode } from './QRCode';
 import { TopControls } from './TopControls';
+import { translate } from '../utils/i18n';
 
 export var NEWS_STORAGE_KEY = 'glance:lastNews:v2';
 var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
+var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v1';
+var NEWS_GRID_SIZE_OPTIONS = [4, 6, 8, 12];
 var NEWS_POLL_MS = 15 * 60 * 1000;
 var POPOVER_AUTO_CLOSE_MS = 90 * 1000;
 
@@ -66,19 +69,36 @@ interface NewsFeedColumnProps {
   feed: NewsFeed;
   accent: string;
   nowMs: number;
+  itemsPerPage: number;
   onSelect: (feed: NewsFeed, item: NewsItem, accent: string) => void;
 }
 
 function NewsFeedColumn(props: NewsFeedColumnProps) {
   var items = props.feed.items || [];
+  var _pageState = useState(0);
+  var pageIndex = _pageState[0];
+  var setPageIndex = _pageState[1];
+  var sliderRef = useRef<HTMLDivElement | null>(null);
+  var pageCount = Math.max(1, Math.ceil(items.length / props.itemsPerPage));
 
-  function renderItem(item: NewsItem, itemIdx: number, duplicate: boolean) {
+  function goToPage(index: number) {
+    var slider = sliderRef.current;
+    var next = (index + pageCount) % pageCount;
+    setPageIndex(next);
+    if (slider) slider.scrollTo({ left: next * slider.clientWidth, behavior: 'smooth' });
+  }
+
+  useEffect(function () {
+    setPageIndex(0);
+    if (sliderRef.current) sliderRef.current.scrollTo({ left: 0 });
+  }, [props.itemsPerPage, props.feed.url]);
+
+  function renderItem(item: NewsItem, itemIdx: number) {
     return (
       <li
-        key={(duplicate ? 'clone-' : 'item-') + String(itemIdx) + '-' + item.url}
+        key={String(itemIdx) + '-' + item.url}
         class={CJK_RE.test(item.title) ? 'news-item news-item-zh' : 'news-item'}
-        aria-hidden={duplicate ? 'true' : undefined}
-        onClick={duplicate ? undefined : function () { props.onSelect(props.feed, item, props.accent); }}
+        onClick={function () { props.onSelect(props.feed, item, props.accent); }}
       >
         {item.imageUrl ? <img class="news-item-image" src={item.imageUrl} alt="" aria-hidden="true" /> : null}
         <div class="news-item-main">
@@ -102,15 +122,41 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
         </span>
         <span class="news-card-title">{props.feed.name}</span>
       </div>
-      <div class="news-list" aria-label={props.feed.name + ' stories'}>
-        {items.length === 0 ? (
-          <div class="news-empty">{props.feed.error ? 'Unavailable · ' + props.feed.error : 'No items'}</div>
-        ) : (
-          <ol class="news-list-track">
-            {items.map(function (item, itemIdx) { return renderItem(item, itemIdx, false); })}
-          </ol>
-        )}
-      </div>
+      {items.length === 0 ? (
+        <div class="news-empty">{props.feed.error ? translate('Unavailable') + ' · ' + props.feed.error : translate('No items')}</div>
+      ) : (
+        <>
+          <div
+            ref={sliderRef}
+            class="news-items-slider"
+            aria-label={translate(props.feed.name) + ' ' + translate('story pages')}
+            onScroll={function (event) {
+              var slider = event.currentTarget as HTMLDivElement;
+              if (slider.clientWidth > 0) setPageIndex(Math.round(slider.scrollLeft / slider.clientWidth));
+            }}
+          >
+            <div class="news-items-track">
+              {Array.from({ length: pageCount }).map(function (_unused, page) {
+                var pageItems = items.slice(page * props.itemsPerPage, (page + 1) * props.itemsPerPage);
+                return (
+                  <div class="news-item-page" key={'page-' + String(page)} aria-label={'Stories page ' + String(page + 1)}>
+                    <ol class="news-list-track">
+                      {pageItems.map(function (item, itemIdx) { return renderItem(item, page * props.itemsPerPage + itemIdx); })}
+                    </ol>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          {pageCount > 1 ? (
+            <div class="news-items-nav" aria-label="Navigate story pages">
+              <button type="button" class="live-stream-pager-arrow" onClick={function () { goToPage(pageIndex - 1); }} aria-label={translate('Previous stories')}>‹</button>
+              <span class="live-stream-group-number">{String(pageIndex + 1)} / {String(pageCount)}</span>
+              <button type="button" class="live-stream-pager-arrow" onClick={function () { goToPage(pageIndex + 1); }} aria-label={translate('Next stories')}>›</button>
+            </div>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }
@@ -277,37 +323,56 @@ export function NewsDashboard(props: NewsDashboardProps) {
   );
 
   var feeds: NewsFeed[] = data ? data.feeds : [];
-  var feedPagesRef = useRef<HTMLDivElement | null>(null);
   var _feedPageState = useState(0);
   var feedPageIndex = _feedPageState[0];
   var setFeedPageIndex = _feedPageState[1];
+  var feedPageIndexRef = useRef(0);
+  var _gridSizeState = useState<number>(function () {
+    var saved = readStorageJSON<number>(NEWS_ITEMS_PER_GRID_KEY);
+    return saved !== null && NEWS_GRID_SIZE_OPTIONS.indexOf(saved) >= 0 ? saved : 4;
+  });
+  var itemsPerGrid = _gridSizeState[0];
+  var setItemsPerGrid = _gridSizeState[1];
   var _feedRotationState = useState<boolean>(function () {
     return readStorageJSON<boolean>(NEWS_AUTO_ROTATE_KEY) === false;
   });
   var feedRotationPaused = _feedRotationState[0];
   var setFeedRotationPaused = _feedRotationState[1];
+  useEffect(function () {
+    if (feeds.length > 0 && feedPageIndex >= feeds.length) {
+      var correctedIndex = feeds.length - 1;
+      feedPageIndexRef.current = correctedIndex;
+      setFeedPageIndex(correctedIndex);
+    }
+  }, [feeds.length, feedPageIndex]);
   useEffect(
     function () {
-      var pages = feedPagesRef.current;
-      if (!props.isActive || props.rotationPaused || feedRotationPaused || !pages || feeds.length < 2) return;
-      var rail = pages;
+      if (!props.isActive || props.rotationPaused || feedRotationPaused || feeds.length < 2) return;
       var timer = window.setInterval(function () {
-        if (rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 2) {
-          rail.scrollTo({ left: 0, behavior: 'smooth' });
-        } else {
-          rail.scrollBy({ left: rail.clientWidth, behavior: 'smooth' });
-        }
+        var next = (feedPageIndexRef.current + 1) % feeds.length;
+        feedPageIndexRef.current = next;
+        setFeedPageIndex(next);
       }, 8000);
       return function () { window.clearInterval(timer); };
     },
     [props.isActive, props.rotationPaused, feedRotationPaused, feeds.length]
   );
   function navigateFeedPage(delta: number) {
-    var rail = feedPagesRef.current;
-    if (!rail || feeds.length < 2) return;
+    if (feeds.length < 2) return;
     var nextIndex = (feedPageIndex + delta + feeds.length) % feeds.length;
+    feedPageIndexRef.current = nextIndex;
     setFeedPageIndex(nextIndex);
-    rail.scrollTo({ left: nextIndex * rail.clientWidth, behavior: 'smooth' });
+  }
+
+  function selectFeedPage(index: number) {
+    var nextIndex = Math.max(0, Math.min(feeds.length - 1, index));
+    feedPageIndexRef.current = nextIndex;
+    setFeedPageIndex(nextIndex);
+  }
+
+  function changeGridSize(value: number) {
+    setItemsPerGrid(value);
+    writeStorageJSON(NEWS_ITEMS_PER_GRID_KEY, value);
   }
 
   var nowMs = props.nowMs;
@@ -321,85 +386,104 @@ export function NewsDashboard(props: NewsDashboardProps) {
       <div class="dashboard-content news-content">
         <header class="news-header">
           <div class="news-header-left">
-            <h1 class="news-title">Headlines</h1>
+            <h1 class="news-title">{translate('Headlines')}</h1>
             {dateLabel ? <span class="news-date-tag">{dateLabel}</span> : null}
           </div>
-          <div class="news-header-center">
+          <div class="news-header-right">
             <TopControls
               isRefreshing={props.isRefreshing}
               showAnim={false}
               showUnits={false}
               onRefresh={props.onRefresh}
             />
-          </div>
-          <div class="news-header-right">
             {data && data.fetchedAt ? (
               <span class="news-updated">
-                Updated {formatTimeAgo(new Date(data.fetchedAt).getTime(), nowMs)}
+                {translate('Updated')} {formatTimeAgo(new Date(data.fetchedAt).getTime(), nowMs)}
               </span>
             ) : null}
+          </div>
+        </header>
+
+        {(feeds.length > 0) ? (
+          <>
             {feeds.length > 1 ? (
-              <div class="news-page-nav" aria-label="Navigate news feeds">
-                <button type="button" class="news-page-button" onClick={function () { navigateFeedPage(-1); }} aria-label="Previous feed">‹</button>
-                <span class="news-page-count">{String(feedPageIndex + 1)} / {String(feeds.length)}</span>
-                <button type="button" class="news-page-button" onClick={function () { navigateFeedPage(1); }} aria-label="Next feed">›</button>
+              <div class="news-feed-grid" aria-label="Select news feed">
+                {feeds.map(function (feed, index) {
+                  var accent = FEED_ACCENTS[index % FEED_ACCENTS.length];
+                  return (
+                    <button
+                      type="button"
+                      key={'feed-select-' + String(index) + '-' + feed.url}
+                      class={index === feedPageIndex ? 'news-feed-grid-button live-stream-control live-stream-control-active' : 'news-feed-grid-button live-stream-control'}
+                      style={{ '--feed-accent': accent } as any}
+                      onClick={function () { selectFeedPage(index); }}
+                      aria-label={translate('Show') + ' ' + feed.name}
+                      aria-pressed={index === feedPageIndex}
+                    >
+                      <span class="news-feed-grid-dot" style={{ backgroundColor: accent }} />
+                      <span>{feed.name}</span>
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
+            <div class="news-control-bar" aria-label="News controls">
+            <label class="news-grid-size-control live-stream-quality">
+              <span>{translate('Items')}</span>
+              <select
+                class="news-grid-size-select"
+                value={String(itemsPerGrid)}
+                onChange={function (event) { changeGridSize(parseInt((event.currentTarget as HTMLSelectElement).value, 10)); }}
+                aria-label="Items per news grid page"
+              >
+                {NEWS_GRID_SIZE_OPTIONS.map(function (count) { return <option value={String(count)}>{String(count)}</option>; })}
+              </select>
+            </label>
             {feeds.length > 1 ? (
               <button
                 type="button"
-                class="news-autoplay-toggle"
+                class={feedRotationPaused ? 'live-stream-control' : 'live-stream-control live-stream-control-active'}
                 onClick={function () {
                   var paused = !feedRotationPaused;
                   setFeedRotationPaused(paused);
                   writeStorageJSON(NEWS_AUTO_ROTATE_KEY, !paused);
                 }}
-                aria-label={feedRotationPaused ? 'Auto-rotate feeds' : 'Pause feed rotation'}
-                title={feedRotationPaused ? 'Auto-rotate feeds' : 'Pause feed rotation'}
+                aria-label={feedRotationPaused ? translate('Auto-rotate feeds') : translate('Pause feed rotation')}
+                title={feedRotationPaused ? translate('Auto-rotate feeds') : translate('Pause feed rotation')}
                 aria-pressed={!feedRotationPaused}
               >
-                {feedRotationPaused ? 'Auto-rotate' : 'Pause rotation'}
+                {feedRotationPaused ? translate('Auto-rotate') : translate('Pause rotation')}
               </button>
             ) : null}
-          </div>
-        </header>
+            </div>
+          </>
+        ) : null}
 
         {notConfigured ? (
           <div class="news-setup">
-            <div class="news-setup-title">No news feeds configured</div>
+            <div class="news-setup-title">{translate('No news feeds configured')}</div>
             <div class="news-setup-hint">
-              Set <code>NEWS_FEEDS</code> in Vercel Env Vars (or .env.local) to a JSON list of RSS
-              feeds, e.g. <code>[{'{'}"name":"Hacker News","url":"https://news.ycombinator.com/rss"{'}'}]</code>
+              {translate('Set NEWS_FEEDS in Vercel Env Vars or .env.local to a JSON list of RSS feeds.')}
             </div>
           </div>
         ) : feeds.length === 0 ? (
           <div class="news-setup">
-            <div class="news-setup-hint">{loadError ? 'Unavailable · ' + loadError : 'Loading…'}</div>
+            <div class="news-setup-hint">{loadError ? translate('Unavailable') + ' · ' + loadError : translate('Loading…')}</div>
           </div>
         ) : (
-          <div
-            ref={feedPagesRef}
-            class="news-grid"
-            aria-label="News feeds"
-            onScroll={function (event) {
-              var rail = event.currentTarget as HTMLDivElement;
-              if (rail.clientWidth > 0) setFeedPageIndex(Math.round(rail.scrollLeft / rail.clientWidth));
-            }}
-          >
-            {feeds.map(function (feed, feedIdx) {
-              var accent = FEED_ACCENTS[feedIdx % FEED_ACCENTS.length];
-              return (
-                <NewsFeedColumn
-                  key={'feed-' + String(feedIdx) + '-' + feed.url}
-                  feed={feed}
-                  accent={accent}
-                  nowMs={nowMs}
-                  onSelect={function (selectedFeed, item, selectedAccent) {
-                    setDetail({ feedName: selectedFeed.name, accent: selectedAccent, item: item });
-                  }}
-                />
-              );
-            })}
+          <div class="news-grid" aria-label={translate('News feed')}>
+            {feeds[feedPageIndex] ? (
+              <NewsFeedColumn
+                key={'feed-' + String(feedPageIndex) + '-' + feeds[feedPageIndex].url}
+                feed={feeds[feedPageIndex]}
+                accent={FEED_ACCENTS[feedPageIndex % FEED_ACCENTS.length]}
+                nowMs={nowMs}
+                itemsPerPage={itemsPerGrid}
+                onSelect={function (selectedFeed, item, selectedAccent) {
+                  setDetail({ feedName: selectedFeed.name, accent: selectedAccent, item: item });
+                }}
+              />
+            ) : null}
           </div>
         )}
       </div>
@@ -442,7 +526,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
               {tldr && tldr.url === detail.item.url && tldr.status === 'ok' ? (
                 <div class="news-tldr">
                   <div class="news-tldr-label">
-                    TL;DR<span class="news-tldr-kind">AI summary</span>
+                    TL;DR<span class="news-tldr-kind">{translate('AI summary')}</span>
                   </div>
                   <div class="news-popover-body">{tldr.text}</div>
                 </div>
@@ -452,7 +536,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
                     TL;DR
                     <span class="news-tldr-kind">
                       <span class="news-tldr-spark" aria-hidden="true">✦</span>
-                      Generating AI summary…
+                      {translate('Generating AI summary…')}
                     </span>
                   </div>
                   <div class="news-tldr-skeleton" aria-hidden="true">
@@ -463,7 +547,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
                 </div>
               ) : tldr && tldr.url === detail.item.url && tldr.status === 'none' ? (
                 <div class="news-tldr-unavailable">
-                  AI summary unavailable{tldr.reason ? ' · ' + tldr.reason : ''}
+                  {translate('AI summary unavailable')}{tldr.reason ? ' · ' + translate(tldr.reason) : ''}
                 </div>
               ) : null}
               <div class="news-popover-meta">
@@ -479,7 +563,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
                 logoText={(detail.feedName || '?').charAt(0).toUpperCase()}
                 logoColor={detail.accent}
               />
-              <div class="news-popover-hint">Scan to open on your phone</div>
+              <div class="news-popover-hint">{translate('Scan to open on your phone')}</div>
             </div>
           </div>
         </div>
