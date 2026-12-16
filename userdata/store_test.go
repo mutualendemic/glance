@@ -30,14 +30,19 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	if len(settings.Feeds) == 0 || len(settings.M3USources) == 0 {
 		t.Fatal("default settings should include RSS and M3U sources")
 	}
-	foundBloomberg := false
-	for _, feed := range settings.Feeds {
-		if feed.Name == "Bloomberg" && feed.URL == "https://feeds.bloomberg.com/markets/news.rss" && feed.Enabled {
-			foundBloomberg = true
-		}
+	wantFeeds := []struct{ name, url string }{
+		{"Krebs on Security", "https://krebsonsecurity.com/feed/"},
+		{"Quanta Magazine", "https://www.quantamagazine.org/feed/"},
+		{"Simon Willison", "https://simonwillison.net/atom/everything/"},
+		{"POLITICO Europe", "https://www.politico.eu/feed/"},
 	}
-	if !foundBloomberg {
-		t.Fatal("default RSS feeds should include enabled Bloomberg markets feed")
+	if len(settings.Feeds) != len(wantFeeds) {
+		t.Fatalf("default RSS feeds = %d, want %d", len(settings.Feeds), len(wantFeeds))
+	}
+	for i, want := range wantFeeds {
+		if settings.Feeds[i].Name != want.name || settings.Feeds[i].URL != want.url || !settings.Feeds[i].Enabled {
+			t.Fatalf("default RSS feed %d = %#v, want %s %s", i, settings.Feeds[i], want.name, want.url)
+		}
 	}
 	if settings.M3USources[0].URL != defaultM3UURL {
 		t.Fatalf("default M3U source = %q, want static playlist %q", settings.M3USources[0].URL, defaultM3UURL)
@@ -50,14 +55,30 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 	}
 }
 
-func TestDefaultSettingsIncludeBloombergAlongsideConfiguredServerFeeds(t *testing.T) {
+func TestLegacyDefaultFeedSetDetection(t *testing.T) {
+	legacy := []FeedSource{
+		{Name: "Hacker News", URL: "https://news.ycombinator.com/rss", Enabled: true},
+		{Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+		{Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+		{Name: "Bloomberg", URL: "https://feeds.bloomberg.com/markets/news.rss", Enabled: true},
+	}
+	if !isLegacyDefaultFeedSet(legacy) {
+		t.Fatal("legacy default feed set should be detected")
+	}
+	legacy[0].URL = "https://example.com/custom.xml"
+	if isLegacyDefaultFeedSet(legacy) {
+		t.Fatal("custom feed set should not be replaced")
+	}
+}
+
+func TestDefaultSettingsUseConfiguredServerFeeds(t *testing.T) {
 	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"},{"name":"World","url":"https://example.com/world.xml"}]`)
 	settings := DefaultSettings()
-	if len(settings.Feeds) != 3 {
-		t.Fatalf("expected configured defaults plus Bloomberg, got %d feeds: %#v", len(settings.Feeds), settings.Feeds)
+	if len(settings.Feeds) != 2 {
+		t.Fatalf("expected configured server feeds, got %d feeds: %#v", len(settings.Feeds), settings.Feeds)
 	}
-	if settings.Feeds[0].Name != "Hacker News" || settings.Feeds[1].Name != "World" || settings.Feeds[2].Name != "Bloomberg" || !settings.Feeds[2].Enabled {
-		t.Fatalf("expected original feeds plus enabled Bloomberg, got %#v", settings.Feeds)
+	if settings.Feeds[0].Name != "Hacker News" || settings.Feeds[1].Name != "World" || !settings.Feeds[0].Enabled || !settings.Feeds[1].Enabled {
+		t.Fatalf("unexpected configured server feeds: %#v", settings.Feeds)
 	}
 }
 

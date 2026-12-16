@@ -133,11 +133,6 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if hasUserSettings {
 		sources = userNewsFeedConfigs(settings.Feeds)
-	} else if len(sources) > 0 {
-		// NEWS_FEEDS may contain a server-side list that predates Bloomberg.
-		// Ensure all public/server-default dashboards include it, including
-		// deployments that allow anonymous access without Google OAuth.
-		sources = includeDefaultBloomberg(sources)
 	}
 	resp := NewsResponse{
 		FetchedAt:  time.Now().UTC().Format(time.RFC3339),
@@ -212,16 +207,6 @@ func userNewsFeedConfigs(saved []userdata.FeedSource) []NewsFeedConfig {
 // parseNewsFeedsFromEnv reads NEWS_FEEDS: either a JSON array of
 // {"name","url"} objects or comma/newline-separated URLs (names then come
 // from each feed's own title). At most newsMaxFeeds are used.
-func includeDefaultBloomberg(sources []NewsFeedConfig) []NewsFeedConfig {
-	const bloombergURL = "https://feeds.bloomberg.com/markets/news.rss"
-	for _, existing := range sources {
-		if strings.EqualFold(strings.TrimSpace(existing.Name), "Bloomberg") || strings.EqualFold(strings.TrimSpace(existing.URL), bloombergURL) {
-			return sources
-		}
-	}
-	return append(sources, NewsFeedConfig{Name: "Bloomberg", URL: bloombergURL})
-}
-
 func parseNewsFeedsFromEnv() []NewsFeedConfig {
 	raw := strings.TrimSpace(os.Getenv("NEWS_FEEDS"))
 	if raw == "" {

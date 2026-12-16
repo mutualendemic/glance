@@ -191,7 +191,7 @@ func DefaultSettings() Settings {
 	}
 	feeds := defaultFeeds()
 	if envFeeds := parseEnvFeeds(os.Getenv("NEWS_FEEDS")); len(envFeeds) > 0 {
-		feeds = includeDefaultBloomberg(envFeeds)
+		feeds = envFeeds
 	}
 	return Settings{
 		Units:             cfg.Units,
@@ -207,22 +207,30 @@ func DefaultSettings() Settings {
 	}
 }
 
-func includeDefaultBloomberg(feeds []FeedSource) []FeedSource {
-	const bloombergURL = "https://feeds.bloomberg.com/markets/news.rss"
+func isLegacyDefaultFeedSet(feeds []FeedSource) bool {
+	if len(feeds) != 4 {
+		return false
+	}
+	legacyURLs := map[string]bool{
+		"https://news.ycombinator.com/rss": true,
+		"https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt": true,
+		"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt": true,
+		"https://feeds.bloomberg.com/markets/news.rss": true,
+	}
 	for _, feed := range feeds {
-		if strings.EqualFold(strings.TrimSpace(feed.Name), "Bloomberg") || strings.EqualFold(strings.TrimSpace(feed.URL), bloombergURL) {
-			return feeds
+		if !legacyURLs[strings.TrimSpace(feed.URL)] {
+			return false
 		}
 	}
-	return append(feeds, FeedSource{ID: "default-bloomberg", Name: "Bloomberg", URL: bloombergURL, Enabled: true})
+	return true
 }
 
 func defaultFeeds() []FeedSource {
 	return []FeedSource{
-		{ID: "default-hacker-news", Name: "Hacker News", URL: "https://news.ycombinator.com/rss", Enabled: true},
-		{ID: "default-google-portugal", Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
-		{ID: "default-google-world", Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
-		{ID: "default-bloomberg", Name: "Bloomberg", URL: "https://feeds.bloomberg.com/markets/news.rss", Enabled: true},
+		{ID: "default-krebs-on-security", Name: "Krebs on Security", URL: "https://krebsonsecurity.com/feed/", Enabled: true},
+		{ID: "default-quantamagazine", Name: "Quanta Magazine", URL: "https://www.quantamagazine.org/feed/", Enabled: true},
+		{ID: "default-simon-willison", Name: "Simon Willison", URL: "https://simonwillison.net/atom/everything/", Enabled: true},
+		{ID: "default-politico-europe", Name: "POLITICO Europe", URL: "https://www.politico.eu/feed/", Enabled: true},
 	}
 }
 
@@ -506,6 +514,9 @@ func decodeSettings(stored storedSettings) (Settings, error) {
 			return Settings{}, err
 		}
 		settings.Feeds = append(settings.Feeds, FeedSource{ID: source.ID, Name: source.Name, URL: string(secret), Enabled: source.Enabled})
+	}
+	if isLegacyDefaultFeedSet(settings.Feeds) {
+		settings.Feeds = defaultFeeds()
 	}
 	for _, source := range stored.M3USources {
 		secret, err := decryptSecret(key, source.Encrypted)

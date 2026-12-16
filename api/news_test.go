@@ -191,11 +191,11 @@ func TestNewsHandlerReadsConfiguredFeeds(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("invalid json: %v", err)
 	}
-	if !resp.Configured || len(resp.Feeds) != 5 {
-		t.Fatalf("expected 4 configured feeds plus Bloomberg, got %+v", resp)
+	if !resp.Configured || len(resp.Feeds) != 4 {
+		t.Fatalf("expected 4 configured feeds, got %+v", resp)
 	}
-	names := []string{resp.Feeds[0].Name, resp.Feeds[1].Name, resp.Feeds[2].Name, resp.Feeds[3].Name, resp.Feeds[4].Name}
-	if strings.Join(names, "|") != "Hacker News|Sunnyvale|DW 中文|Down|Bloomberg" {
+	names := []string{resp.Feeds[0].Name, resp.Feeds[1].Name, resp.Feeds[2].Name, resp.Feeds[3].Name}
+	if strings.Join(names, "|") != "Hacker News|Sunnyvale|DW 中文|Down" {
 		t.Fatalf("unexpected feed names (env name, else feed title): %v", names)
 	}
 	if len(resp.Feeds[0].Items) != 2 || len(resp.Feeds[1].Items) != 1 || len(resp.Feeds[2].Items) != 1 {
@@ -207,7 +207,7 @@ func TestNewsHandlerReadsConfiguredFeeds(t *testing.T) {
 	}
 }
 
-func TestAnonymousNewsIncludesBloombergAlongsideConfiguredServerFeeds(t *testing.T) {
+func TestAnonymousNewsPreservesConfiguredServerFeeds(t *testing.T) {
 	origClient := newsHTTPClient
 	newsHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return newsTestResponse(503, ""), nil
@@ -233,12 +233,12 @@ func TestAnonymousNewsIncludesBloombergAlongsideConfiguredServerFeeds(t *testing
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Feeds) != 2 || resp.Feeds[0].Name != "Hacker News" || resp.Feeds[1].Name != "Bloomberg" {
-		t.Fatalf("anonymous feeds should preserve server feeds and append Bloomberg, got %+v", resp.Feeds)
+	if len(resp.Feeds) != 1 || resp.Feeds[0].Name != "Hacker News" {
+		t.Fatalf("anonymous feeds should preserve only configured server feeds, got %+v", resp.Feeds)
 	}
 }
 
-func TestPublicNewsWithoutGoogleOAuthIncludesBloomberg(t *testing.T) {
+func TestPublicNewsWithoutGoogleOAuthUsesConfiguredFeed(t *testing.T) {
 	origClient := newsHTTPClient
 	newsHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return newsTestResponse(503, ""), nil
@@ -263,8 +263,8 @@ func TestPublicNewsWithoutGoogleOAuthIncludesBloomberg(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Feeds) != 2 || resp.Feeds[1].Name != "Bloomberg" {
-		t.Fatalf("public feeds should include Bloomberg, got %+v", resp.Feeds)
+	if len(resp.Feeds) != 1 || resp.Feeds[0].Name != "Hacker News" {
+		t.Fatalf("public feeds should preserve the configured server feed, got %+v", resp.Feeds)
 	}
 }
 

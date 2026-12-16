@@ -6,7 +6,7 @@ import { QRCode } from './QRCode';
 import { TopControls } from './TopControls';
 import { translate } from '../utils/i18n';
 
-export var NEWS_STORAGE_KEY = 'glance:lastNews:v2';
+export var NEWS_STORAGE_KEY = 'glance:lastNews:v3';
 var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
 var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v1';
 var NEWS_GRID_SIZE_OPTIONS = [4, 6, 8, 12];
