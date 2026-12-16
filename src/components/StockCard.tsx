@@ -101,9 +101,11 @@ export class StockCard extends Component<StockCardProps> {
         onKeyDown={handleKeyDown}
         aria-pressed={props.isSelected}
       >
+        <div class="stock-card-logo-bg" aria-hidden="true">
+          <StockLogo symbol={q.symbol} label={q.label} size="card" />
+        </div>
         <div class="stock-card-top">
           <div class="stock-card-symbol-row">
-            <StockLogo symbol={q.symbol} label={q.label} size="card" />
             <span class="stock-card-label">{q.label}</span>
           </div>
           {!q.unavailable ? (

@@ -29,7 +29,10 @@ import { readStorage, readStorageJSON, writeStorage, writeStorageJSON } from '..
 export var STOCKS_STORAGE_KEY = 'glance:lastStocks:v6';
 // Keep this shorter than the dashboard's usual per-slide dwell time so the
 // watchlist advances before the carousel leaves the Stocks slide.
-var STOCK_AUTO_ROTATE_MS = 5 * 1000;
+var STOCK_AUTO_ROTATE_MS = 8 * 1000;
+var STOCKS_PER_PAGE = 10;
+var STOCKS_MOBILE_PORTRAIT_PER_PAGE = 6;
+var STOCKS_AUTO_ROTATE_KEY = 'glance:stocks-auto-rotate:v1';
 
 interface StocksDashboardProps {
   isActive: boolean;
@@ -133,6 +136,30 @@ export function StocksDashboard(props: StocksDashboardProps) {
   var _scrubState = useState<StockPoint | null>(null);
   var scrubPoint = _scrubState[0];
   var setScrubPoint = _scrubState[1];
+
+  var _portraitState = useState<boolean>(function () {
+    return window.matchMedia('(max-width: 760px) and (orientation: portrait)').matches;
+  });
+  var isCompactPortrait = _portraitState[0];
+  var setIsCompactPortrait = _portraitState[1];
+  useEffect(function () {
+    function updateOrientation() {
+      setIsCompactPortrait(window.matchMedia('(max-width: 760px) and (orientation: portrait)').matches);
+    }
+    window.addEventListener('resize', updateOrientation);
+    return function () { window.removeEventListener('resize', updateOrientation); };
+  }, []);
+
+  var _pageState = useState<number>(0);
+  var pageIndex = _pageState[0];
+  var setPageIndex = _pageState[1];
+  var _autoRotateState = useState<boolean>(function () {
+    return readStorageJSON<boolean>(STOCKS_AUTO_ROTATE_KEY) !== false;
+  });
+  var autoRotate = _autoRotateState[0];
+  var setAutoRotate = _autoRotateState[1];
+  var swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  var suppressSwipeClickRef = useRef<boolean>(false);
 
   var pollTimerRef = useRef<number | null>(null);
   var reqSeqRef = useRef<number>(0);
@@ -342,24 +369,79 @@ export function StocksDashboard(props: StocksDashboardProps) {
     fetchStocks(sym, selectedRange, true, true);
   }
 
-  // Cycle the hero chart through the watchlist while the Stocks slide is visible
-  // and the dashboard slideshow is running.
+  // Mobile portrait shows fewer, wider cards for readable labels.
+  var stocksPerPage = isCompactPortrait ? STOCKS_MOBILE_PORTRAIT_PER_PAGE : STOCKS_PER_PAGE;
+  var stocksPerRow = isCompactPortrait ? 3 : 5;
+  // Auto-rotate the selected stock tile; switch grid pages when the next tile is off-page.
+  var pageCount = Math.max(1, Math.ceil(quotes.length / stocksPerPage));
+  useEffect(function () {
+    if (pageIndex >= pageCount) setPageIndex(pageCount - 1);
+  }, [pageIndex, pageCount]);
+  useEffect(function () {
+    var selectedIndex = quotes.findIndex(function (quote) { return quote.symbol === selectedSymbol; });
+    if (selectedIndex >= 0) setPageIndex(Math.floor(selectedIndex / stocksPerPage));
+  }, [isCompactPortrait, quotes, selectedSymbol, stocksPerPage]);
   useEffect(
     function () {
-      if (!props.isActive || !props.slideShowActive || quotes.length < 2) return;
-      var timer = window.setInterval(function () {
+      if (!props.isActive || !props.slideShowActive || !autoRotate || quotes.length <= 1) return;
+      var timer = window.setTimeout(function () {
         var currentIndex = quotes.findIndex(function (quote) {
           return quote.symbol === selectedSymbolRef.current;
         });
-        var next = quotes[(currentIndex + 1 + quotes.length) % quotes.length];
-        if (next) handleSelectSymbol(next.symbol);
+        var nextIndex = (currentIndex + 1 + quotes.length) % quotes.length;
+        var next = quotes[nextIndex];
+        if (!next) return;
+        setPageIndex(Math.floor(nextIndex / stocksPerPage));
+        handleSelectSymbol(next.symbol);
       }, STOCK_AUTO_ROTATE_MS);
-      return function () {
-        window.clearInterval(timer);
-      };
+      return function () { window.clearTimeout(timer); };
     },
-    [props.isActive, props.slideShowActive, quotes]
+    [props.isActive, props.slideShowActive, autoRotate, quotes, selectedSymbol, selectedRange, hero, stocksPerPage]
   );
+
+  function navigatePage(delta: number) {
+    if (pageCount <= 1) return;
+    setPageIndex(function (current) { return (current + delta + pageCount) % pageCount; });
+  }
+
+  function handleGridTouchStart(event: TouchEvent) {
+    var target = event.target as Element;
+    if (target && target.closest && target.closest('.stocks-grid-controls')) {
+      swipeStartRef.current = null;
+      return;
+    }
+    if (event.touches.length !== 1) { swipeStartRef.current = null; return; }
+    swipeStartRef.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }
+
+  function handleGridTouchEnd(event: TouchEvent) {
+    var target = event.target as Element;
+    var start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (target && target.closest && target.closest('.stocks-grid-controls')) return;
+    if (!start || event.changedTouches.length !== 1) return;
+    var dx = event.changedTouches[0].clientX - start.x;
+    var dy = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25 || pageCount <= 1) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressSwipeClickRef.current = true;
+    window.setTimeout(function () { suppressSwipeClickRef.current = false; }, 500);
+    navigatePage(dx < 0 ? 1 : -1);
+  }
+
+  function handleGridClickCapture(event: MouseEvent) {
+    if (!suppressSwipeClickRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressSwipeClickRef.current = false;
+  }
+
+  function toggleAutoRotate() {
+    var next = !autoRotate;
+    setAutoRotate(next);
+    writeStorageJSON(STOCKS_AUTO_ROTATE_KEY, next);
+  }
 
   function handleSelectRange(rng: StockRange) {
     if (rng === selectedRange) return;
@@ -427,10 +509,11 @@ export function StocksDashboard(props: StocksDashboardProps) {
     rangeHigh = maxP;
   }
 
-  // Partition watchlist into rows of 5 (4 rows x 5 cards = 20 symbols)
+  // Show a compact 2 x 5 grid per page, with the full watchlist available by paging.
+  var pageQuotes = quotes.slice(pageIndex * stocksPerPage, (pageIndex + 1) * stocksPerPage);
   var quoteRows: StockQuote[][] = [];
-  for (var r = 0; r < quotes.length && quoteRows.length < 4; r += 5) {
-    quoteRows.push(quotes.slice(r, r + 5));
+  for (var r = 0; r < pageQuotes.length; r += stocksPerRow) {
+    quoteRows.push(pageQuotes.slice(r, r + stocksPerRow));
   }
 
   // Resolve hero marketCap (either from hero payload or matching cached watchlist quote)
@@ -642,10 +725,27 @@ export function StocksDashboard(props: StocksDashboardProps) {
           </div>
         )}
 
+        {quotes.length > 1 && quoteRows.length > 0 ? (
+          <div class="stocks-grid-controls" role="group" aria-label="Stock grid navigation">
+            {pageCount > 1 ? (
+              <>
+                <button type="button" class="live-stream-pager-arrow" onClick={function () { navigatePage(-1); }} aria-label="Previous stock grid">‹</button>
+                <span class="live-stream-group-number" aria-live="polite">{String(pageIndex + 1)} / {String(pageCount)}</span>
+                <button type="button" class="live-stream-pager-arrow" onClick={function () { navigatePage(1); }} aria-label="Next stock grid">›</button>
+              </>
+            ) : null}
+            <button type="button" class={autoRotate ? 'live-stream-control live-stream-control-active' : 'live-stream-control'} onClick={toggleAutoRotate} aria-pressed={autoRotate}>
+              {autoRotate ? 'Pause rotation' : 'Auto-rotate'}
+            </button>
+          </div>
+        ) : null}
         {quoteRows.length > 0 ? (
           <section
             class={isCardsLoading ? 'stocks-grid stocks-grid-loading' : 'stocks-grid'}
             aria-label="Stock watchlist"
+            onTouchStart={handleGridTouchStart}
+            onTouchEnd={handleGridTouchEnd}
+            onClickCapture={handleGridClickCapture}
           >
             {quoteRows.map(function (row, rowIdx) {
               return (

@@ -1487,7 +1487,8 @@ function DashboardShell(props: DashboardShellProps) {
     if (!e.touches || e.touches.length !== 1) return;
     var ignore =
       isInsideClass(e.target, 'cal-day-list') ||
-      isInsideClass(e.target, 'stock-chart-wrap');
+      isInsideClass(e.target, 'stock-chart-wrap') ||
+      isInsideClass(e.target, 'stocks-grid-controls');
     touchStartRef.current = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,

@@ -563,12 +563,27 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Watchlist Grid: 4 Rows x 5 Cards */
+/* Watchlist Grid: paged 2 Rows x 5 Cards */
 .stocks-grid {
   width: 100%;
   margin-top: 8px;
   flex-shrink: 0;
   transition: opacity 0.2s ease;
+  touch-action: pan-y;
+}
+
+.stocks-grid-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 30px;
+  margin-bottom: 5px;
+}
+
+.stocks-grid-controls .live-stream-control {
+  padding: 5px 10px;
+  font-size: 11px;
 }
 
 .stocks-grid-loading {
@@ -609,6 +624,37 @@
 
 .stock-card:not(:last-child) {
   margin-right: 8px;
+}
+
+.stock-card-logo-bg {
+  position: absolute;
+  right: -9px;
+  bottom: -25px;
+  z-index: 0;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.stock-card-logo-bg .stock-logo-card {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+}
+
+.stock-card-logo-bg .stock-logo-card svg {
+  width: 84px !important;
+  height: 84px !important;
+}
+
+.stock-card-logo-bg .stock-logo-mono {
+  font-size: 42px;
+}
+
+.stock-card-top,
+.stock-card-name,
+.stock-card-bottom {
+  position: relative;
+  z-index: 1;
 }
 
 .stock-card:active {
@@ -694,8 +740,8 @@
 
 .stock-card-name {
   width: 100%;
-  font-size: 11px;
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
