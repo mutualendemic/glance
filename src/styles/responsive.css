@@ -775,6 +775,83 @@
     font-size: 11px;
   }
 
+  /* Keep Humidity and Rain values visible in the compact portrait insight card. */
+  .insights-atmosphere,
+  .weather-slide-multi .insights-atmosphere {
+    overflow: hidden;
+  }
+
+  .insights-atmosphere .atmos-metrics,
+  .weather-slide-multi .insights-atmosphere .atmos-metrics {
+    margin-bottom: 4px;
+  }
+
+  .insights-atmosphere .atmos-metric-label,
+  .weather-slide-multi .insights-atmosphere .atmos-metric-label {
+    margin-bottom: 1px;
+    font-size: 9px;
+  }
+
+  .insights-atmosphere .atmos-metric-divider,
+  .weather-slide-multi .insights-atmosphere .atmos-metric-divider {
+    height: 32px;
+    margin: 0 8px;
+  }
+
+  .insights-atmosphere .atmos-metric-num,
+  .weather-slide-multi .insights-atmosphere .atmos-metric-num {
+    font-size: 18px;
+  }
+
+  .insights-atmosphere .atmos-metric-tag,
+  .weather-slide-multi .insights-atmosphere .atmos-metric-tag {
+    font-size: 9px;
+  }
+
+  .insights-atmosphere .daylight-block,
+  .weather-slide-multi .insights-atmosphere .daylight-block {
+    padding-top: 4px;
+  }
+
+  .insights-atmosphere .daylight-row,
+  .weather-slide-multi .insights-atmosphere .daylight-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 5px;
+    row-gap: 2px;
+  }
+
+  .insights-atmosphere .daylight-item,
+  .insights-atmosphere .daylight-item-right,
+  .weather-slide-multi .insights-atmosphere .daylight-item,
+  .weather-slide-multi .insights-atmosphere .daylight-item-right {
+    min-width: 0;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .insights-atmosphere .daylight-item-label,
+  .weather-slide-multi .insights-atmosphere .daylight-item-label {
+    margin-bottom: 1px;
+    font-size: 8px;
+    line-height: 10px;
+  }
+
+  .insights-atmosphere .daylight-item-value,
+  .weather-slide-multi .insights-atmosphere .daylight-item-value {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 13px;
+    text-overflow: ellipsis;
+  }
+
+  .insights-atmosphere .daylight-item-tag,
+  .weather-slide-multi .insights-atmosphere .daylight-item-tag {
+    margin-left: 3px;
+    font-size: 9px;
+  }
+
   .moon-status-icon {
     width: 30px;
     height: 30px;
@@ -834,6 +911,49 @@
 
   .city-card-header {
     margin-bottom: 2px;
+  }
+
+  /* Portrait city cards prioritize the city name: suppress region badges and
+     headline badges so the title is never squeezed into the same line. */
+  @media (orientation: portrait) {
+    .weather-slide .city-card-title-group,
+    .weather-slide-multi .city-card-title-group {
+      flex: 1 1 100%;
+      width: 100%;
+      max-width: 100%;
+      padding-right: 0;
+    }
+
+    .weather-slide .city-card-name-row,
+    .weather-slide-multi .city-card-name-row {
+      width: 100%;
+    }
+
+    .weather-slide .city-card-name,
+    .weather-slide-multi .city-card-name {
+      max-width: 100%;
+      overflow: visible;
+      text-overflow: clip;
+    }
+
+    .weather-slide .city-card-region-abbr,
+    .weather-slide-multi .city-card-region-abbr,
+    .weather-slide .badge-day,
+    .weather-slide-multi .badge-day {
+      display: none;
+    }
+
+    .weather-slide .city-card-header,
+    .weather-slide-multi .city-card-header {
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+
+    .weather-slide .city-card-badges,
+    .weather-slide-multi .city-card-badges {
+      width: 100%;
+      margin-top: 2px;
+    }
   }
 
   .city-card-temp,
@@ -1177,6 +1297,52 @@
   .stock-pct-badge {
     padding: 1px 4px;
     font-size: 9px;
+  }
+
+  /* Portrait stocks: allocate chart and watchlist from the available flex
+     height instead of pinning either area to a fixed pixel height. */
+  @media (orientation: portrait) {
+    .stocks-hero-stage {
+      flex: 1 1 55%;
+      min-height: 0;
+    }
+
+    .stocks-chart-card {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .stock-chart-canvas-area {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .stocks-grid {
+      flex: 1 1 45%;
+      min-height: 0;
+      max-height: none;
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .stocks-row {
+      flex: 1 1 0;
+      height: auto;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .stocks-row-next {
+      margin-top: 5px;
+    }
+
+    .stock-card {
+      min-height: 0;
+      padding: 5px 8px;
+    }
   }
 
   /* Calendar */
