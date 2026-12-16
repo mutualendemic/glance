@@ -74,7 +74,11 @@ interface NewsFeedColumnProps {
 }
 
 function NewsFeedColumn(props: NewsFeedColumnProps) {
-  var items = props.feed.items || [];
+  var items = (props.feed.items || []).slice().sort(function (a, b) {
+    var aTime = typeof a.publishedMs === 'number' ? a.publishedMs : 0;
+    var bTime = typeof b.publishedMs === 'number' ? b.publishedMs : 0;
+    return bTime - aTime;
+  });
   var _pageState = useState(0);
   var pageIndex = _pageState[0];
   var setPageIndex = _pageState[1];
