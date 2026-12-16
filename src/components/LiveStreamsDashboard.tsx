@@ -896,7 +896,10 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   // Fit every panel into the time the streams slide stays on screen, with a floor so
   // large playlists still show each panel long enough to read.
   var slideSeconds = props.slideIntervalSeconds && props.slideIntervalSeconds > 0 ? props.slideIntervalSeconds : DEFAULT_STREAMS_SLIDE_SECONDS;
-  var panelRotateMs = Math.max(STREAMS_MIN_PANEL_ROTATE_MS, Math.round((slideSeconds * 1000) / Math.max(1, totalGroups)));
+  // Rotate at most 3 panels per slide visit so the panels change slower and every
+  // panel gets roughly a third of the slide duration on screen (minimum 6s).
+  var panelsPerSlide = Math.max(1, Math.min(3, totalGroups));
+  var panelRotateMs = Math.max(STREAMS_MIN_PANEL_ROTATE_MS, Math.round((slideSeconds * 1000) / panelsPerSlide));
 
   useEffect(
     function () {
