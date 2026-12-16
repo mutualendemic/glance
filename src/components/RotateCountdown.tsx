@@ -4,7 +4,6 @@ interface RotateCountdownProps {
   targetMs: number;
   visible: boolean;
   paused: boolean;
-  light: boolean;
   photos: boolean;
   onToggle: () => void;
 }
@@ -83,9 +82,7 @@ export function RotateCountdown(props: RotateCountdownProps) {
   }
 
   var cls = 'rail-btn rotate-countdown-pill';
-  if (props.light) {
-    cls += ' rotate-countdown-light';
-  } else if (props.photos) {
+  if (props.photos) {
     cls += ' rotate-countdown-photos';
   }
   if (props.paused) {

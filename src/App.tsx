@@ -48,7 +48,7 @@ var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
 var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
-var LIGHT_TEMPLATE_STORAGE_KEY = 'glance:lightTemplate:v1';
+
 var AUTH_ACCOUNT_STORAGE_KEY = 'glance:authAccount:v1';
 // Default slide order (top to bottom): weather, stocks, calendar, world, photos, streams, Xtream, news
 var NEWS_SLIDE = 4;
@@ -632,12 +632,6 @@ function DashboardShell(props: DashboardShellProps) {
   });
   var animEnabled = _animState[0];
   var setAnimEnabled = _animState[1];
-
-  var _lightTemplateState = useState<boolean>(function () {
-    return readStorage(LIGHT_TEMPLATE_STORAGE_KEY) === 'true';
-  });
-  var lightTemplate = _lightTemplateState[0];
-  var setLightTemplate = _lightTemplateState[1];
 
   var _stockMetricState = useState<StockCardMetric>(function () {
     return readStoredStockMetric();
@@ -1392,9 +1386,6 @@ function DashboardShell(props: DashboardShellProps) {
   } else {
     topThemeColor = '#0b1322';
   }
-  if (lightTemplate && !ambientVisible && activeSlide !== PHOTOS_SLIDE) {
-    topThemeColor = '#edf2f8';
-  }
   useEffect(
     function () {
       setThemeColorMeta(topThemeColor);
@@ -1410,12 +1401,6 @@ function DashboardShell(props: DashboardShellProps) {
     var next = !animEnabled;
     setAnimEnabled(next);
     writeStoredAnimEnabled(next);
-  }
-
-  function handleToggleLightTemplate() {
-    var next = !lightTemplate;
-    setLightTemplate(next);
-    writeStorage(LIGHT_TEMPLATE_STORAGE_KEY, String(next));
   }
 
   function handleSelectStockMetric(metric: StockCardMetric) {
@@ -1531,9 +1516,6 @@ function DashboardShell(props: DashboardShellProps) {
   }
 
   var rootClass = 'dashboard-root';
-  if (lightTemplate) {
-    rootClass += ' light-template';
-  }
   if (isReady) {
     rootClass += ' dashboard-ready';
   }
@@ -1544,7 +1526,6 @@ function DashboardShell(props: DashboardShellProps) {
   var activePos = enabledSlideList.indexOf(activeSlide);
   if (activePos < 0) activePos = 0;
   var trackOffsetPx = -(activePos * viewportHeight);
-  var isLightRail = activeSlide === 0 && themeMode === 'day';
   var isMultiCityGrid = cities.length > 4;
   var cityRows: CityConfig[][] = [];
   for (var cr = 0; cr < cities.length; cr += 4) {
@@ -1603,8 +1584,6 @@ function DashboardShell(props: DashboardShellProps) {
                       units={units}
                       isRefreshing={isRefreshing}
                       onToggleAnim={handleToggleAnim}
-                      lightTemplate={lightTemplate}
-                      onToggleLightTemplate={handleToggleLightTemplate}
                       onToggleUnits={handleToggleUnits}
                       onRefresh={handleRefresh}
                     />
@@ -1697,8 +1676,6 @@ function DashboardShell(props: DashboardShellProps) {
                 isRefreshing={isRefreshing}
                 showAnim={false}
                 showUnits={false}
-                lightTemplate={lightTemplate}
-                onToggleLightTemplate={handleToggleLightTemplate}
                 stockMetric={stockMetric}
                 onSelectStockMetric={handleSelectStockMetric}
                 onRefresh={handleRefresh}
@@ -1820,13 +1797,9 @@ function DashboardShell(props: DashboardShellProps) {
       {enabledSlideList.length > 1 || props.showGoogleLogin ? (
       <div class="carousel-rail-wrap">
         <nav
-          class={
-            isLightRail
-              ? 'carousel-rail carousel-rail-light'
-              : activeSlide === PHOTOS_SLIDE
-                ? 'carousel-rail carousel-rail-photos'
-                : 'carousel-rail'
-          }
+          class={activeSlide === PHOTOS_SLIDE
+            ? 'carousel-rail carousel-rail-photos'
+            : 'carousel-rail'}
           aria-label="Switch dashboard"
         >
         {enabledSlides[0] ? (
@@ -2175,7 +2148,6 @@ function DashboardShell(props: DashboardShellProps) {
             targetMs={rotateTargetMs}
             visible={!ambientVisible}
             paused={isRotatePaused}
-            light={isLightRail}
             photos={activeSlide === PHOTOS_SLIDE}
             onToggle={toggleCarouselHold}
           />

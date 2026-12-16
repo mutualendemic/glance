@@ -4,8 +4,6 @@ interface TopControlsProps {
   animEnabled?: boolean;
   units?: TempUnit;
   isRefreshing: boolean;
-  lightTemplate?: boolean;
-  onToggleLightTemplate?: () => void;
   showAnim?: boolean;
   showUnits?: boolean;
   stockMetric?: StockCardMetric;
@@ -86,33 +84,6 @@ export function TopControls(props: TopControlsProps) {
             </svg>
           </button>
         </div>
-      ) : null}
-
-      {props.onToggleLightTemplate ? (
-        <button
-          type="button"
-          class={props.lightTemplate ? 'ctrl-btn ctrl-btn-icon ctrl-btn-on' : 'ctrl-btn ctrl-btn-icon'}
-          onClick={props.onToggleLightTemplate}
-          title={props.lightTemplate ? 'Light template: on (tap for dark)' : 'Light template: off (tap for light)'}
-          aria-label={props.lightTemplate ? 'Light template on, tap to switch to dark' : 'Light template off, tap to switch to light'}
-          aria-pressed={props.lightTemplate}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="ctrl-svg"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42" />
-          </svg>
-        </button>
       ) : null}
 
       {showAnim ? (

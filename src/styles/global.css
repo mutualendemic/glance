@@ -16,5 +16,4 @@
 @import './xtream.css';     /* Xtream live TV and EPG */
 @import './settings.css';   /* Per-user dashboard settings */
 @import './ambient.css';    /* Night ambient mode: analog clock + weather + time to sunrise */
-@import './light-template.css'; /* Optional per-device light palette */
 @import './responsive.css'; /* Cross-slide max-height overrides (iPad mini 6, short landscapes) */
