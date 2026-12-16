@@ -1816,7 +1816,7 @@ function DashboardShell(props: DashboardShellProps) {
       </div>
 
       {/* Vertical side rail dashboard switcher + minimalist auto-rotate countdown pill */}
-      {enabledSlideList.length > 1 || props.showGoogleLogin ? (
+      {enabledSlideList.length > 1 ? (
       <div class="carousel-rail-wrap">
         <nav
           class={
