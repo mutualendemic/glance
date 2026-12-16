@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { NewsFeed, NewsItem, NewsResponse } from '../types';
 import { MONTHS_LONG, formatTimeAgo } from '../utils/time';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
-import { QRCode } from './QRCode';
 import { TopControls } from './TopControls';
 import { translate } from '../utils/i18n';
 
@@ -11,7 +10,6 @@ var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
 var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v1';
 var NEWS_GRID_SIZE_OPTIONS = [4, 6, 8, 12];
 var NEWS_POLL_MS = 15 * 60 * 1000;
-var POPOVER_AUTO_CLOSE_MS = 90 * 1000;
 
 // Column accent colors, cycled by feed position
 var FEED_ACCENTS = ['#ff6600', '#38bdf8', '#818cf8', '#34d399'];
@@ -29,21 +27,6 @@ interface NewsDashboardProps {
   onUnauthorized?: () => void;
 }
 
-// AI TL;DR for the item in the popover, from /api/summary (only when the
-// server has a GEMINI_API_KEY; otherwise no TL;DR is shown at all)
-interface Tldr {
-  url: string;
-  status: 'loading' | 'ok' | 'none';
-  text?: string;
-  reason?: string; // why there is no TL;DR (server error or HTTP status)
-}
-
-// What the QR popover shows for a tapped item
-interface NewsDetail {
-  feedName: string;
-  accent: string;
-  item: NewsItem;
-}
 
 function readCachedNews(): NewsResponse | null {
   var parsed = readStorageJSON<NewsResponse>(NEWS_STORAGE_KEY);
@@ -71,7 +54,6 @@ interface NewsFeedColumnProps {
   accent: string;
   nowMs: number;
   itemsPerPage: number;
-  onSelect: (feed: NewsFeed, item: NewsItem, accent: string) => void;
 }
 
 function NewsFeedColumn(props: NewsFeedColumnProps) {
@@ -108,12 +90,12 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
         onClick={function (event) {
           event.preventDefault();
           event.stopPropagation();
-          props.onSelect(props.feed, item, props.accent);
+          window.open(item.url, '_blank', 'noopener,noreferrer');
         }}
         onKeyDown={function (event) {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            props.onSelect(props.feed, item, props.accent);
+            window.open(item.url, '_blank', 'noopener,noreferrer');
           }
         }}
       >
@@ -189,62 +171,6 @@ export function NewsDashboard(props: NewsDashboardProps) {
   var loadError = _errorState[0];
   var setLoadError = _errorState[1];
 
-  var _detailState = useState<NewsDetail | null>(null);
-  var detail = _detailState[0];
-  var setDetail = _detailState[1];
-
-  var _tldrState = useState<Tldr | null>(null);
-  var tldr = _tldrState[0];
-  var setTldr = _tldrState[1];
-  var tldrCacheRef = useRef<{ [url: string]: Tldr }>({});
-
-  var tldrEnabled = Boolean(data && data.tldr);
-
-  // Fetch (or reuse) the TL;DR whenever a popover opens
-  useEffect(
-    function () {
-      if (!detail || !tldrEnabled) {
-        setTldr(null);
-        return;
-      }
-      var url = detail.item.url;
-      var cached = tldrCacheRef.current[url];
-      if (cached) {
-        setTldr(cached);
-        return;
-      }
-      var cancelled = false;
-      setTldr({ url: url, status: 'loading' });
-      fetch('/api/summary?url=' + encodeURIComponent(url), { credentials: 'same-origin' })
-        .then(function (resp) {
-          // Error responses also carry a JSON {error}; keep it to explain the failure
-          return resp.json().then(
-            function (json: { tldr?: string; error?: string }) {
-              return json;
-            },
-            function () {
-              return { error: 'HTTP ' + String(resp.status) };
-            }
-          );
-        })
-        .then(function (json: { tldr?: string; error?: string }) {
-          var result: Tldr = json.tldr
-            ? { url: url, status: 'ok', text: json.tldr }
-            : { url: url, status: 'none', reason: json.error || 'no summary returned' };
-          tldrCacheRef.current[url] = result;
-          if (!cancelled) setTldr(result);
-        })
-        .catch(function () {
-          // Network failure: don't cache, so reopening the item retries
-          if (!cancelled) setTldr({ url: url, status: 'none', reason: 'network error' });
-        });
-      return function () {
-        cancelled = true;
-      };
-    },
-    [detail, tldrEnabled]
-  );
-
   var hasPreloadedRef = useRef<boolean>(false);
   var lastFetchMsRef = useRef<number>(0);
   var pollTimerRef = useRef<number | null>(null);
@@ -319,24 +245,6 @@ export function NewsDashboard(props: NewsDashboardProps) {
       };
     },
     [props.isActive]
-  );
-
-  // Close the QR popover when leaving the slide, or after a while untouched
-  useEffect(
-    function () {
-      if (!detail) return;
-      if (!props.isActive) {
-        setDetail(null);
-        return;
-      }
-      var id = window.setTimeout(function () {
-        setDetail(null);
-      }, POPOVER_AUTO_CLOSE_MS);
-      return function () {
-        window.clearTimeout(id);
-      };
-    },
-    [detail, props.isActive]
   );
 
   var anonymousDefaults: NewsFeed[] = props.isAnonymous ? [
@@ -507,95 +415,12 @@ export function NewsDashboard(props: NewsDashboardProps) {
                 accent={FEED_ACCENTS[feedPageIndex % FEED_ACCENTS.length]}
                 nowMs={nowMs}
                 itemsPerPage={itemsPerGrid}
-                onSelect={function (selectedFeed, item, selectedAccent) {
-                  setDetail({ feedName: selectedFeed.name, accent: selectedAccent, item: item });
-                }}
               />
             ) : null}
           </div>
         )}
       </div>
 
-      {detail ? (
-        <div
-          class="news-popover-backdrop"
-          onClick={function () {
-            setDetail(null);
-          }}
-        >
-          <div
-            class="news-popover"
-            style={{ borderTopColor: detail.accent }}
-            role="dialog"
-            aria-label={detail.item.title}
-            onClick={function (ev) {
-              ev.stopPropagation();
-            }}
-          >
-            <div class="news-popover-text">
-              <div class="news-popover-source">{detail.feedName}</div>
-              {/* Tapping the title opens the article in Safari / the default browser */}
-              <a
-                class="news-popover-title"
-                href={detail.item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {detail.item.title}
-                <span class="news-popover-title-arrow" aria-hidden="true">
-                  {' '}
-                  ↗
-                </span>
-              </a>
-              {/* The feed's own summary always shows; the AI TL;DR goes below it */}
-              {detail.item.summary ? (
-                <div class="news-popover-body">{detail.item.summary}</div>
-              ) : null}
-              {tldr && tldr.url === detail.item.url && tldr.status === 'ok' ? (
-                <div class="news-tldr">
-                  <div class="news-tldr-label">
-                    TL;DR<span class="news-tldr-kind">{translate('AI summary')}</span>
-                  </div>
-                  <div class="news-popover-body">{tldr.text}</div>
-                </div>
-              ) : tldr && tldr.url === detail.item.url && tldr.status === 'loading' ? (
-                <div class="news-tldr news-tldr-loading" aria-live="polite">
-                  <div class="news-tldr-label">
-                    TL;DR
-                    <span class="news-tldr-kind">
-                      <span class="news-tldr-spark" aria-hidden="true">✦</span>
-                      {translate('Generating AI summary…')}
-                    </span>
-                  </div>
-                  <div class="news-tldr-skeleton" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                </div>
-              ) : tldr && tldr.url === detail.item.url && tldr.status === 'none' ? (
-                <div class="news-tldr-unavailable">
-                  {translate('AI summary unavailable')}{tldr.reason ? ' · ' + translate(tldr.reason) : ''}
-                </div>
-              ) : null}
-              <div class="news-popover-meta">
-                {(detail.item.source || '') +
-                  (detail.item.source && detail.item.publishedMs ? ' · ' : '') +
-                  (detail.item.publishedMs ? formatTimeAgo(detail.item.publishedMs, nowMs) : '')}
-              </div>
-            </div>
-            <div class="news-popover-qr">
-              <QRCode
-                value={detail.item.url}
-                size={184}
-                logoText={(detail.feedName || '?').charAt(0).toUpperCase()}
-                logoColor={detail.accent}
-              />
-              <div class="news-popover-hint">{translate('Scan to open on your phone')}</div>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }
