@@ -2170,38 +2170,18 @@ function DashboardShell(props: DashboardShellProps) {
         {autoRotate ? (
         <>
           <div class="rail-separator" style={{ order: 102 }} aria-hidden="true" />
-          <button
-            type="button"
-            style={{ order: 103 }}
-            class={carouselHold ? 'rail-btn rail-btn-paused' : 'rail-btn'}
-            data-carousel-toggle="true"
-            onClick={toggleCarouselHold}
-            title={carouselHold ? 'Resume dashboard auto-rotation' : 'Pause dashboard auto-rotation'}
-            aria-label={carouselHold ? 'Resume dashboard auto-rotation' : 'Pause dashboard auto-rotation'}
-            aria-pressed={carouselHold}
-          >
-            {carouselHold ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" class="ctrl-svg" aria-hidden="true">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" class="ctrl-svg" aria-hidden="true">
-                <rect x="6" y="4" width="4.5" height="16" rx="1" />
-                <rect x="13.5" y="4" width="4.5" height="16" rx="1" />
-              </svg>
-            )}
-          </button>
+          <RotateCountdown
+            targetMs={rotateTargetMs}
+            visible={!ambientVisible}
+            paused={isRotatePaused}
+            light={isLightRail}
+            photos={activeSlide === PHOTOS_SLIDE}
+            onToggle={toggleCarouselHold}
+          />
         </>
         ) : null}
         </nav>
 
-        <RotateCountdown
-          targetMs={rotateTargetMs}
-          visible={autoRotate && !ambientVisible}
-          paused={isRotatePaused}
-          light={isLightRail}
-          photos={activeSlide === PHOTOS_SLIDE}
-        />
       </div>
       ) : null}
 

@@ -6,6 +6,7 @@ interface RotateCountdownProps {
   paused: boolean;
   light: boolean;
   photos: boolean;
+  onToggle: () => void;
 }
 
 function calcSecondsLeft(targetMs: number): number {
@@ -81,7 +82,7 @@ export function RotateCountdown(props: RotateCountdownProps) {
     return null;
   }
 
-  var cls = 'rotate-countdown-pill';
+  var cls = 'rail-btn rotate-countdown-pill';
   if (props.light) {
     cls += ' rotate-countdown-light';
   } else if (props.photos) {
@@ -92,9 +93,15 @@ export function RotateCountdown(props: RotateCountdownProps) {
   }
 
   return (
-    <div
+    <button
+      type="button"
       class={cls}
-      aria-label={props.paused ? 'Auto-rotate paused' : 'Next slide in ' + String(secondsLeft) + ' seconds'}
+      style={{ order: 103 }}
+      data-carousel-toggle="true"
+      onClick={props.onToggle}
+      title={props.paused ? 'Auto-rotation paused — tap to resume' : 'Next slide in ' + String(secondsLeft) + ' seconds — tap to pause'}
+      aria-label={props.paused ? 'Auto-rotation paused, tap to resume' : 'Next slide in ' + String(secondsLeft) + ' seconds, tap to pause'}
+      aria-pressed={props.paused}
     >
       {props.paused ? (
         <svg
@@ -110,6 +117,6 @@ export function RotateCountdown(props: RotateCountdownProps) {
       ) : (
         String(secondsLeft) + 's'
       )}
-    </div>
+    </button>
   );
 }

@@ -130,31 +130,31 @@
   background-color: rgba(245, 158, 11, 0.22);
 }
 
-/* Minimalist circular auto-rotation countdown / pause badge anchored below the vertical rail */
+/* Single auto-rotation control: countdown while running, pause mark while paused. */
 .rotate-countdown-pill {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translate3d(-50%, 0, 0);
-  margin-top: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 34px;
   height: 34px;
   padding: 0;
+  border: none;
   border-radius: 50%;
   background-color: rgba(28, 46, 82, 0.38);
   color: rgba(255, 255, 255, 0.78);
-  font-size: 11px;
+  font-family: inherit;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0.74;
-  pointer-events: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
   transition: opacity 0.3s ease, background-color 0.6s ease, color 0.4s ease;
+}
+
+.rotate-countdown-pill:active {
+  transform: scale(0.92);
 }
 
 .rotate-countdown-light {
