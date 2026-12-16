@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type Hls from 'hls.js';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
+import { detectLanguage, translate } from '../utils/i18n';
 
 var XTREAM_EPG_CACHE_KEY = 'glance-xtream-epg-v1';
 var XTREAM_EPG_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -109,7 +110,7 @@ function programTimestamp(program: XtreamProgram, start: boolean): number {
 
 function formatProgramTime(timestamp: number): string {
   if (!timestamp) return '—';
-  return new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp));
+  return new Intl.DateTimeFormat(detectLanguage(), { hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp));
 }
 
 function findCurrentProgram(programs: XtreamProgram[], now: number): XtreamProgram | undefined {
@@ -138,7 +139,7 @@ function XtreamChannelPreview(props: {
   registerPreview: (streamId: string, controls: XtreamPreviewControls | null) => void;
 }) {
   var videoRef = useRef<HTMLVideoElement>(null);
-  var _statusState = useState('Connecting…');
+  var _statusState = useState(translate('Connecting…'));
   var status = _statusState[0];
   var setStatus = _statusState[1];
   var _failedState = useState(false);
@@ -147,7 +148,7 @@ function XtreamChannelPreview(props: {
 
   useEffect(function () {
     if (props.snapshot) { setStatus(''); return; }
-    if (props.alreadyAttempted) { setFailed(Boolean(props.failureMessage)); setStatus(props.failureMessage || 'Preview already captured'); return; }
+    if (props.alreadyAttempted) { setFailed(Boolean(props.failureMessage)); setStatus(props.failureMessage ? translate(props.failureMessage) : translate('Preview already captured')); return; }
     var video = videoRef.current;
     if (!video) return;
     var activeVideo = video;
@@ -207,19 +208,19 @@ function XtreamChannelPreview(props: {
         canvas.height = Math.max(1, Math.round(activeVideo.videoHeight * scale));
         try {
           var context = canvas.getContext('2d');
-          if (!context) throw new Error('Canvas is unavailable');
+          if (!context) throw new Error(translate('Canvas is unavailable'));
           activeVideo.pause();
           if (hls) hls.stopLoad();
           if (mpegtsPlayer) mpegtsPlayer.pause();
           context.drawImage(activeVideo, 0, 0, canvas.width, canvas.height);
           completePreview(undefined, canvas.toDataURL('image/jpeg', 0.72));
         } catch (_error) {
-          completePreview('Snapshot blocked by provider CORS');
+          completePreview(translate('Snapshot blocked by provider CORS'));
         }
         return;
       }
       if (Date.now() - startedAt >= 8000) {
-        completePreview('No preview frame received');
+        completePreview(translate('No preview frame received'));
         return;
       }
       captureTimer = window.setTimeout(captureFrame, 120);
@@ -227,7 +228,7 @@ function XtreamChannelPreview(props: {
 
     function onPlaying() {
       if (cancelled || finished || captureTimer !== null) return;
-      setStatus('Capturing…');
+      setStatus(translate('Capturing…'));
       var frameCallbackVideo = activeVideo as HTMLVideoElement & { requestVideoFrameCallback?: (callback: () => void) => number };
       if (typeof frameCallbackVideo.requestVideoFrameCallback === 'function') {
         // Grab the first presented frame instead of waiting on a fixed delay.
@@ -237,21 +238,21 @@ function XtreamChannelPreview(props: {
       captureTimer = window.setTimeout(captureFrame, 120);
     }
 
-    function onMediaError() { completePreview('Preview unavailable'); }
+    function onMediaError() { completePreview(translate('Preview unavailable')); }
 
     function startPreview() {
       if (started || cancelled || finished) return;
       started = true;
       startedAt = Date.now();
       setFailed(false);
-      setStatus('Loading one frame…');
+      setStatus(translate('Loading one frame…'));
       activeVideo.crossOrigin = 'anonymous';
       activeVideo.muted = true;
       activeVideo.autoplay = true;
       activeVideo.playsInline = true;
       activeVideo.addEventListener('playing', onPlaying);
       activeVideo.addEventListener('error', onMediaError);
-      watchdogTimer = window.setTimeout(function () { completePreview('No preview frame received'); }, 8000);
+      watchdogTimer = window.setTimeout(function () { completePreview(translate('No preview frame received')); }, 8000);
       // Start probing for a decodable frame right away instead of waiting for the playing event.
       captureTimer = window.setTimeout(captureFrame, 400);
 
@@ -259,14 +260,14 @@ function XtreamChannelPreview(props: {
         import('mpegts.js').then(function (module) {
           if (cancelled) return;
           var runtime = module.default;
-          if (!runtime.isSupported()) { completePreview('Preview unsupported'); return; }
+          if (!runtime.isSupported()) { completePreview(translate('Preview unsupported')); return; }
           mpegtsPlayer = runtime.createPlayer({ type: 'mpegts', isLive: true, url: props.channel.streamUrl, cors: true }, { enableWorker: false, enableStashBuffer: true, stashInitialSize: 384 * 1024, liveBufferLatencyChasing: true });
-          mpegtsPlayer.on(runtime.Events.ERROR, function () { if (!cancelled) completePreview('Preview unavailable'); });
+          mpegtsPlayer.on(runtime.Events.ERROR, function () { if (!cancelled) completePreview(translate('Preview unavailable')); });
           mpegtsPlayer.attachMediaElement(activeVideo);
           mpegtsPlayer.load();
           var playResult = mpegtsPlayer.play();
-          if (playResult && typeof playResult.catch === 'function') playResult.catch(function () { if (!cancelled) completePreview('Preview could not start'); });
-        }).catch(function () { if (!cancelled) completePreview('Preview unavailable'); });
+          if (playResult && typeof playResult.catch === 'function') playResult.catch(function () { if (!cancelled) completePreview(translate('Preview could not start')); });
+        }).catch(function () { if (!cancelled) completePreview(translate('Preview unavailable')); });
         return;
       }
 
@@ -278,18 +279,18 @@ function XtreamChannelPreview(props: {
           hls.loadSource(props.channel.streamUrl);
           hls.attachMedia(activeVideo);
           hls.on(runtime.Events.ERROR, function (_event, data) {
-            if (!cancelled && data.fatal) completePreview(data.response && data.response.code ? 'Preview unavailable (HTTP ' + data.response.code + ')' : 'Preview unavailable');
+            if (!cancelled && data.fatal) completePreview(data.response && data.response.code ? translate('Preview unavailable') + ' (HTTP ' + data.response.code + ')' : translate('Preview unavailable'));
           });
           hls.on(runtime.Events.MANIFEST_PARSED, function () {
-            activeVideo.play().catch(function () { if (!cancelled) completePreview('Preview could not start'); });
+            activeVideo.play().catch(function () { if (!cancelled) completePreview(translate('Preview could not start')); });
           });
         } else if (activeVideo.canPlayType('application/vnd.apple.mpegurl')) {
           activeVideo.src = props.channel.streamUrl;
-          activeVideo.play().catch(function () { if (!cancelled) completePreview('Preview could not start'); });
+          activeVideo.play().catch(function () { if (!cancelled) completePreview(translate('Preview could not start')); });
         } else {
-          completePreview('Preview unsupported');
+          completePreview(translate('Preview unsupported'));
         }
-      }).catch(function () { if (!cancelled) completePreview('Preview unavailable'); });
+      }).catch(function () { if (!cancelled) completePreview(translate('Preview unavailable')); });
     }
 
     props.registerPreview(props.channel.streamId, { start: startPreview, stop: stopPreview });
@@ -305,13 +306,13 @@ function XtreamChannelPreview(props: {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectChannel(); }
   }
 
-  return <article class="xtream-channel-tile" role="button" tabIndex={0} onClick={selectChannel} onKeyDown={selectOnKey} aria-label={'Play ' + props.channel.name}>
+  return <article class="xtream-channel-tile" role="button" tabIndex={0} onClick={selectChannel} onKeyDown={selectOnKey} aria-label={translate('Play') + ' ' + props.channel.name}>
     <div class="xtream-channel-preview">
       <video ref={videoRef} muted playsInline autoplay preload="auto" />
       {props.snapshot ? <img class="xtream-channel-snapshot" src={props.snapshot} alt="" decoding="async" /> : null}
       {!props.snapshot && status ? <span class="xtream-preview-status">{failed ? null : <span class="xtream-tile-spinner" aria-hidden="true" />}{status}</span> : null}
     </div>
-    <div class="xtream-channel-tile-info"><strong>{props.channel.name}</strong><small>{props.programTitle || 'Programme guide loading…'}</small></div>
+    <div class="xtream-channel-tile-info"><strong>{props.channel.name}</strong><small>{props.programTitle || translate('Programme guide loading…')}</small></div>
   </article>;
 }
 
@@ -392,7 +393,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   var _messageState = useState('');
   var message = _messageState[0];
   var setMessage = _messageState[1];
-  var _videoStatusState = useState('Choose a channel');
+  var _videoStatusState = useState(translate('Choose a channel'));
   var videoStatus = _videoStatusState[0];
   var setVideoStatus = _videoStatusState[1];
   var _mutedState = useState(true);
@@ -562,10 +563,10 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     return fetch(XTREAM_API_URL + '?' + query.toString(), { credentials: 'same-origin' }).then(function (response) {
       if (response.status === 401) {
         if (props.onUnauthorized) props.onUnauthorized();
-        throw new Error('Session expired');
+        throw new Error(translate('Session expired'));
       }
       return response.json().then(function (payload) {
-        if (!response.ok) throw new Error(payload && payload.error ? payload.error : 'Xtream request failed');
+        if (!response.ok) throw new Error(payload && payload.error ? translate(payload.error) : translate('Xtream request failed'));
         return payload as T;
       });
     });
@@ -634,7 +635,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           setChannels(result);
           setChannelsCategoryId(categoryId);
           setSelectedStreamId(result.length > 0 ? result[0].streamId : '');
-          if (result.length === 0) setMessage('No live channels in this category.');
+          if (result.length === 0) setMessage(translate('No live channels in this category.'));
         })
         .catch(function (error) {
           if (!cancelled) setMessage(error instanceof Error ? error.message : 'Unable to load channels.');
@@ -764,7 +765,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
   useEffect(function () {
     setPlaybackReady(false);
     if (!props.isActive || (view !== 'detail' && !gridPlayerOpen) || !selectedStreamId) return;
-    setVideoStatus('Waiting for preview streams to close…');
+    setVideoStatus(translate('Waiting for preview streams to close…'));
     var timer = window.setTimeout(function () { setPlaybackReady(true); }, 900);
     return function () { window.clearTimeout(timer); };
   }, [props.isActive, view, gridPlayerOpen, selectedStreamId, playbackAttempt, playbackRequest]);
@@ -783,8 +784,8 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
         if (cancelled || retryTimer !== null) return;
         var delay = Math.min(1500 * Math.pow(2, playbackRetryCountRef.current), 30000);
         playbackRetryCountRef.current += 1;
-        var reason = statusCode ? 'HTTP ' + statusCode : detail || 'stream error';
-        setVideoStatus(reason + ' · retrying in ' + Math.ceil(delay / 1000) + 's…');
+        var reason = statusCode ? 'HTTP ' + statusCode : detail ? translate(detail) : translate('stream error');
+        setVideoStatus(reason + ' · ' + translate('retrying in') + ' ' + Math.ceil(delay / 1000) + 's…');
         retryTimer = window.setTimeout(function () {
           retryTimer = null;
           if (!cancelled) setPlaybackAttempt(function (current) { return current + 1; });
@@ -794,7 +795,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
         if (cancelled) return;
         playbackRetryCountRef.current = 0;
         if (retryTimer !== null) { window.clearTimeout(retryTimer); retryTimer = null; }
-        setVideoStatus('Live');
+        setVideoStatus(translate('Live'));
       }
       function markMediaError() {
         reportPlaybackError(undefined, 'The browser reported a media error');
@@ -804,14 +805,14 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
       activeVideo.muted = muted;
       activeVideo.playsInline = true;
       activeVideo.controls = true;
-      setVideoStatus('Loading ' + activeChannel.name);
+      setVideoStatus(translate('Loading') + ' ' + activeChannel.name);
 
       if (activeChannel.streamFormat === 'ts') {
         import('mpegts.js').then(function (module) {
           if (cancelled) return;
           var MpegtsRuntime = module.default;
           if (!MpegtsRuntime.isSupported()) {
-            setVideoStatus('MPEG-TS playback is not supported in this browser.');
+            setVideoStatus(translate('MPEG-TS playback is not supported in this browser.'));
             return;
           }
           mpegtsPlayer = MpegtsRuntime.createPlayer(
@@ -829,11 +830,11 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           var playResult = mpegtsPlayer.play();
           if (playResult && typeof (playResult as Promise<void>).catch === 'function') {
             (playResult as Promise<void>).catch(function () {
-              if (!cancelled) setVideoStatus('Tap play to start');
+              if (!cancelled) setVideoStatus(translate('Tap play to start'));
             });
           }
         }).catch(function () {
-          if (!cancelled) reportPlaybackError(undefined, 'MPEG-TS player could not be loaded');
+          if (!cancelled) reportPlaybackError(undefined, translate('MPEG-TS player could not be loaded'));
         });
         return function () {
           cancelled = true;
@@ -861,8 +862,8 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           hls.attachMedia(activeVideo);
           hls.on(HlsRuntime.Events.MANIFEST_PARSED, function () {
             if (cancelled) return;
-            setVideoStatus('Live');
-            activeVideo.play().catch(function () { setVideoStatus('Tap play to start'); });
+            setVideoStatus(translate('Live'));
+            activeVideo.play().catch(function () { setVideoStatus(translate('Tap play to start')); });
           });
           hls.on(HlsRuntime.Events.ERROR, function (_event, data) {
             if (cancelled || !data.fatal) return;
@@ -875,15 +876,15 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
           activeVideo.src = activeChannel.streamUrl;
           activeVideo.load();
           activeVideo.play().then(function () {
-            if (!cancelled) setVideoStatus('Live');
+            if (!cancelled) setVideoStatus(translate('Live'));
           }).catch(function () {
-            if (!cancelled) setVideoStatus('Tap play to start');
+            if (!cancelled) setVideoStatus(translate('Tap play to start'));
           });
         } else {
-          setVideoStatus('HLS playback is not supported in this browser.');
+          setVideoStatus(translate('HLS playback is not supported in this browser.'));
         }
       }).catch(function () {
-        if (!cancelled) reportPlaybackError(undefined, 'HLS player could not be loaded');
+        if (!cancelled) reportPlaybackError(undefined, translate('HLS player could not be loaded'));
       });
 
       return function () {
@@ -1022,7 +1023,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     setPlaybackReady(false);
     setPlaybackAttempt(0);
     setPlaybackRequest(function (current) { return current + 1; });
-    setVideoStatus('Loading…');
+    setVideoStatus(translate('Loading…'));
     setSelectedStreamId(channel.streamId);
     setGridPlayerOpen(true);
     Promise.all(stopPromises).then(function () {
@@ -1072,9 +1073,9 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
     }).then(function (response) {
       if (response.status === 401) {
         if (props.onUnauthorized) props.onUnauthorized();
-        throw new Error('Session expired');
+        throw new Error(translate('Session expired'));
       }
-      if (!response.ok) return response.json().then(function (payload) { throw new Error(payload && payload.error ? payload.error : 'Unable to save category selection'); });
+      if (!response.ok) return response.json().then(function (payload) { throw new Error(payload && payload.error ? translate(payload.error) : translate('Unable to save category selection')); });
       setSources(function (current) { return current.map(function (source) {
         return source.id === selectedSource ? Object.assign({}, source, { categoriesConfigured: !allSelected, categoryIds: allSelected ? [] : normalized }) : source;
       }); });
@@ -1111,19 +1112,19 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
       <header class="xtream-header">
         <div>
           <div class="xtream-eyebrow">GLANCE · XTREAM</div>
-          <h1>{view === 'categories' || view === 'manage' ? 'Live TV categories' : view === 'channels' ? (categories.find(function (item) { return item.categoryId === categoryId; })?.categoryName || 'Channels') : (selectedChannel ? selectedChannel.name : 'Live TV & EPG')}</h1>
-          <p>{view === 'categories' ? String(visibleCategories.length) + ' categories' : view === 'manage' ? 'Choose which categories appear' : view === 'channels' ? String(filteredChannels.length) + ' channels · swipe to browse' : 'Live playback and full programme guide'}</p>
+          <h1>{view === 'categories' || view === 'manage' ? translate('Live TV categories') : view === 'channels' ? (categories.find(function (item) { return item.categoryId === categoryId; })?.categoryName || translate('Channels')) : (selectedChannel ? selectedChannel.name : translate('Live TV & EPG'))}</h1>
+          <p>{view === 'categories' ? String(visibleCategories.length) + ' ' + translate('categories') : view === 'manage' ? translate('Choose which categories appear') : view === 'channels' ? String(filteredChannels.length) + ' ' + translate('channels') + ' · ' + translate('swipe to browse') : translate('Live playback and full programme guide')}</p>
         </div>
         {configured ? (
           <div class="xtream-header-controls">
             {sources.filter(function (source) { return source.enabled && source.configured; }).length > 1 ? (
               <label class="xtream-category-control">
-                <span>Provider</span>
+                <span>{translate('Provider')}</span>
                 <select value={selectedSource} onChange={function (event) {
                   resetPreviewCollection();
                   setSelectedSource((event.currentTarget as HTMLSelectElement).value);
                   setConfigured(null); setCategories([]); setCategoryId(''); setChannels([]); setSelectedStreamId(''); setPlaybackAttempt(0); setView('categories'); setPage(0); setMessage('');
-                }} aria-label="Xtream provider">
+                }} aria-label={translate('Xtream provider')}>
                   {sources.filter(function (source) { return source.enabled && source.configured; }).map(function (source) {
                     return <option value={source.id}>{source.name}</option>;
                   })}
@@ -1131,40 +1132,40 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
               </label>
             ) : null}
             <label class="xtream-category-control xtream-tile-count">
-              <span>Tiles</span>
-              <select value={tileCount} onChange={updateTileCount} aria-label="Number of tiles to display">
+              <span>{translate('Tiles')}</span>
+              <select value={tileCount} onChange={updateTileCount} aria-label={translate('Number of tiles to display')}>
                 {[4, 8, 12, 16, 20].map(function (count) { return <option value={count}>{count}</option>; })}
               </select>
             </label>
-            {view === 'categories' && selectedSourceStatus ? <button type="button" class="xtream-action" onClick={openCategoryManager}>Choose categories</button> : null}
-            {view === 'channels' || view === 'detail' ? <input class="xtream-search" type="search" value={search} onInput={handleSearch} placeholder="Search channels" aria-label="Search live channels" /> : null}
+            {view === 'categories' && selectedSourceStatus ? <button type="button" class="xtream-action" onClick={openCategoryManager}>{translate('Choose categories')}</button> : null}
+            {view === 'channels' || view === 'detail' ? <input class="xtream-search" type="search" value={search} onInput={handleSearch} placeholder={translate('Search channels')} aria-label={translate('Search live channels')} /> : null}
           </div>
         ) : null}
       </header>
 
       {configured === null ? (
-        <div class="xtream-notice" role="status">Checking Xtream configuration…</div>
+        <div class="xtream-notice" role="status">{translate('Checking Xtream configuration…')}</div>
       ) : configured === false ? (
         <div class="xtream-notice" role="status">
-          <h2>Configure your Xtream account</h2>
+          <h2>{translate('Configure your Xtream account')}</h2>
           <p>{message}</p>
-          <p>Credentials are stored encrypted. Direct stream URLs, which may contain provider credentials, are sent to your browser for playback.</p>
+          <p>{translate('Credentials are stored encrypted. Direct stream URLs, which may contain provider credentials, are sent to your browser for playback.')}</p>
         </div>
       ) : view === 'channels' && message && channels.length === 0 && !loading ? (
-        <div class="xtream-notice" role="alert"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>Categories</button>{message}</div>
+        <div class="xtream-notice" role="alert"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>{translate('Categories')}</button>{message}</div>
       ) : view === 'categories' ? (
         <section class="xtream-stage" onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Xtream categories">
-          <div class="xtream-stage-toolbar"><span>Choose a category · swipe to browse</span><strong>Group {page + 1} / {categoryPages}</strong>{selectedSourceStatus ? <span>{visibleCategories.length} available</span> : null}</div>
+          <div class="xtream-stage-toolbar"><span>{translate('Choose a category · swipe to browse')}</span><strong>{translate('Group')} {page + 1} / {categoryPages}</strong>{selectedSourceStatus ? <span>{visibleCategories.length} {translate('available')}</span> : null}</div>
           <div class="xtream-tile-grid">
             {visibleCategoryTiles.map(function (category) {
               return <button type="button" class="xtream-category-tile" onClick={function () { openCategory(category); }}>{category.categoryName}</button>;
             })}
-            {visibleCategories.length === 0 ? <div class="xtream-empty">{message || (allowedCategoryIDs ? 'No categories are selected. Choose categories to change this.' : 'No live categories are available.')}</div> : null}
+            {visibleCategories.length === 0 ? <div class="xtream-empty">{message || (allowedCategoryIDs ? translate('No categories are selected. Choose categories to change this.') : translate('No live categories are available.'))}</div> : null}
           </div>
         </section>
       ) : view === 'manage' ? (
         <section class="xtream-stage" onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Choose visible categories">
-          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>Back</button><span>Select the Xtream categories you want to show</span><strong>Group {page + 1} / {Math.max(1, Math.ceil(categories.length / tileCount))}</strong>{message ? <span role="alert">{message}</span> : null}</div>
+          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { setView('categories'); setPage(categoriesPageRef.current); }}>{translate('Back')}</button><span>{translate('Select the Xtream categories you want to show')}</span><strong>{translate('Group')} {page + 1} / {Math.max(1, Math.ceil(categories.length / tileCount))}</strong>{message ? <span role="alert">{message}</span> : null}</div>
           <div class="xtream-category-manager">
             {manageCategories.map(function (category) {
               var checked = draftCategoryIDs.indexOf(category.categoryId) >= 0;
@@ -1172,29 +1173,29 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
             })}
           </div>
           <div class="xtream-manager-footer">
-            <button type="button" class="xtream-action" onClick={function () { selectAllCategories(true); }}>Select all</button>
-            <button type="button" class="xtream-action" onClick={function () { selectAllCategories(false); }}>Select none</button>
-            <button type="button" class="xtream-action" onClick={saveCategorySelection} disabled={savingCategories}>{savingCategories ? 'Saving…' : 'Save categories'}</button>
+            <button type="button" class="xtream-action" onClick={function () { selectAllCategories(true); }}>{translate('Select all')}</button>
+            <button type="button" class="xtream-action" onClick={function () { selectAllCategories(false); }}>{translate('Select none')}</button>
+            <button type="button" class="xtream-action" onClick={saveCategorySelection} disabled={savingCategories}>{savingCategories ? translate('Saving…') : translate('Save categories')}</button>
 
           </div>
         </section>
       ) : view === 'channels' ? (
         <section class="xtream-stage" onTouchStart={startSwipe} onTouchEnd={finishSwipe} aria-label="Channels in category">
-          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { cancelPreviewJobs(); setView('categories'); setPage(categoriesPageRef.current); }}>Categories</button><span>{loading ? 'Loading channels…' : gridPreparing ? 'Preparing channels ' + settledChannelCount + ' / ' + visibleChannelTiles.length + '…' : String(filteredChannels.length) + ' channels · swipe to browse'}</span><strong>Group {page + 1} / {channelPages}</strong></div>
+          <div class="xtream-stage-toolbar"><button type="button" class="xtream-action" onClick={function () { cancelPreviewJobs(); setView('categories'); setPage(categoriesPageRef.current); }}>{translate('Categories')}</button><span>{loading ? translate('Loading channels…') : gridPreparing ? translate('Preparing channels') + ' ' + settledChannelCount + ' / ' + visibleChannelTiles.length + '…' : String(filteredChannels.length) + ' ' + translate('channels') + ' · ' + translate('swipe to browse')}</span><strong>{translate('Group')} {page + 1} / {channelPages}</strong></div>
           <div class="xtream-tile-grid xtream-channel-grid">
             {visibleChannelTiles.map(function (channel) {
               var currentTitle = findCurrentProgram(epgCache[channel.streamId]?.programs || [], nowMs)?.title;
-              return <XtreamChannelPreview key={channel.streamId + '-' + previewGridEpoch} channel={channel} programTitle={currentTitle || (epgCache[channel.streamId] ? 'No current programme data' : undefined)} snapshot={previewSnapshots[channel.streamId]} alreadyAttempted={Boolean(attemptedPreviewRef.current[channel.streamId])} failureMessage={previewFailures[channel.streamId]} registerPreview={registerPreview} onSnapshot={savePreviewSnapshot} onPreviewComplete={completePreview} onSelect={function () { openChannel(channel); }} />;
+              return <XtreamChannelPreview key={channel.streamId + '-' + previewGridEpoch} channel={channel} programTitle={currentTitle || (epgCache[channel.streamId] ? translate('No current programme data') : undefined)} snapshot={previewSnapshots[channel.streamId]} alreadyAttempted={Boolean(attemptedPreviewRef.current[channel.streamId])} failureMessage={previewFailures[channel.streamId]} registerPreview={registerPreview} onSnapshot={savePreviewSnapshot} onPreviewComplete={completePreview} onSelect={function () { openChannel(channel); }} />;
             })}
-            {loading && channels.length === 0 ? <div class="xtream-empty">Loading channels…</div> : null}
-            {!loading && filteredChannels.length === 0 ? <div class="xtream-empty">No matching channels.</div> : null}
+            {loading && channels.length === 0 ? <div class="xtream-empty">{translate('Loading channels…')}</div> : null}
+            {!loading && filteredChannels.length === 0 ? <div class="xtream-empty">{translate('No matching channels.')}</div> : null}
           </div>
         </section>
       ) : (
         <div class="xtream-layout" onTouchStart={startSwipe} onTouchEnd={finishSwipe}>
-          <section class="xtream-channel-panel" aria-label="Live channels">
+          <section class="xtream-channel-panel" aria-label={translate('Live channels')}>
             <div class="xtream-channel-list-header">
-              <button type="button" class="xtream-action" onClick={openChannelMatrix}>Channel matrix</button>
+              <button type="button" class="xtream-action" onClick={openChannelMatrix}>{translate('Channel matrix')}</button>
               <span>{filteredChannels.length}{epgLoading ? ' · EPG ' + epgProgress.done + '/' + epgProgress.total : ''}</span>
             </div>
             <div class="xtream-channel-list">
@@ -1211,7 +1212,7 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
                     <span class="xtream-channel-copy">
                       <span class="xtream-channel-name">{channel.name}</span>
                       <span class="xtream-channel-program">
-                        {findCurrentProgram(epgCache[channel.streamId]?.programs || [], nowMs)?.title || (epgCache[channel.streamId] ? 'No current programme data' : epgLoading ? 'Loading programme guide…' : 'Programme guide not loaded')}
+                        {findCurrentProgram(epgCache[channel.streamId]?.programs || [], nowMs)?.title || (epgCache[channel.streamId] ? translate('No current programme data') : epgLoading ? translate('Loading programme guide…') : translate('Programme guide not loaded'))}
                       </span>
                     </span>
                     {channel.number ? <span class="xtream-channel-number">{channel.number}</span> : null}
@@ -1223,36 +1224,36 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
             </div>
           </section>
 
-          <section class="xtream-main-panel" aria-label="Live player and programme guide">
+          <section class="xtream-main-panel" aria-label={translate('Live player and programme guide')}>
             <div class="xtream-player-card">
               {selectedChannel ? (
                 <>
                   <div class="xtream-player-heading">
                     <h2>{selectedChannel.name}</h2>
-                    <span class="xtream-live-badge">LIVE</span>
+                    <span class="xtream-live-badge">{translate('LIVE')}</span>
                   </div>
                   <div class="xtream-video-wrap">
                     <video ref={videoRef} class="xtream-video" muted={muted} playsInline controls preload="none" />
-                    {!selectedChannel ? <div class="xtream-video-placeholder">Select a channel</div> : null}
+                    {!selectedChannel ? <div class="xtream-video-placeholder">{translate('Select a channel')}</div> : null}
                   </div>
                   <div class="xtream-player-footer">
                     <span>{videoStatus}</span>
-                    <button type="button" class="xtream-action" onClick={toggleMuted}>{muted ? 'Enable sound' : 'Mute'}</button>
+                    <button type="button" class="xtream-action" onClick={toggleMuted}>{muted ? translate('Enable sound') : translate('Mute')}</button>
                   </div>
                 </>
-              ) : <div class="xtream-empty">Select a channel to watch live.</div>}
+              ) : <div class="xtream-empty">{translate('Select a channel to watch live.')}</div>}
             </div>
 
-            <section class="xtream-epg-card" aria-label="Electronic programme guide">
+            <section class="xtream-epg-card" aria-label={translate('Electronic programme guide')}>
               <div class="xtream-epg-heading">
                 <div>
-                  <div class="xtream-eyebrow">PROGRAMME GUIDE</div>
-                  <h2>{selectedChannel ? selectedChannel.name : 'EPG'}</h2>
+                  <div class="xtream-eyebrow">{translate('PROGRAMME GUIDE')}</div>
+                  <h2>{selectedChannel ? selectedChannel.name : translate('EPG')}</h2>
                 </div>
                 <div class="xtream-epg-tools">
-                  <span>{fullGuideLoading ? 'Loading full EPG…' : epgLoading ? 'Loading ' + epgProgress.done + '/' + epgProgress.total : 'Full EPG'}</span>
+                  <span>{fullGuideLoading ? translate('Loading full EPG…') : epgLoading ? translate('Loading') + ' ' + epgProgress.done + '/' + epgProgress.total : translate('Full EPG')}</span>
                   {categoryId && channels.length > 0 ? (
-                    <button type="button" class="xtream-epg-refresh" onClick={refreshCategoryEpg} disabled={epgLoading} aria-label="Refresh EPG for this category" title="Refresh EPG for this category">
+                    <button type="button" class="xtream-epg-refresh" onClick={refreshCategoryEpg} disabled={epgLoading} aria-label={translate('Refresh EPG for this category')} title={translate('Refresh EPG for this category')}>
                       {epgLoading ? '…' : '↻'}
                     </button>
                   ) : null}
@@ -1260,8 +1261,8 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
               </div>
               {currentProgram ? (
                 <article class="xtream-program xtream-program-current">
-                  <div class="xtream-program-time">{formatProgramTime(programTimestamp(currentProgram, true))}–{formatProgramTime(programTimestamp(currentProgram, false))} · NOW</div>
-                  <h3>{currentProgram.title || 'Current programme'}</h3>
+                  <div class="xtream-program-time">{formatProgramTime(programTimestamp(currentProgram, true))}–{formatProgramTime(programTimestamp(currentProgram, false))} · {translate('NOW')}</div>
+                  <h3>{currentProgram.title || translate('Current programme')}</h3>
                   {currentProgram.description ? <p>{currentProgram.description}</p> : null}
                 </article>
               ) : null}
@@ -1269,26 +1270,26 @@ export function XtreamDashboard(props: XtreamDashboardProps) {
                 return (
                   <article class="xtream-program">
                     <div class="xtream-program-time">{formatProgramTime(programTimestamp(program, true))}–{formatProgramTime(programTimestamp(program, false))}</div>
-                    <h3>{program.title || 'Programme'}</h3>
+                    <h3>{program.title || translate('Programme')}</h3>
                     {program.description ? <p>{program.description}</p> : null}
                   </article>
                 );
               })}
-              {!epgLoading && !currentProgram && nextPrograms.length === 0 ? <div class="xtream-empty">No programme data for this channel.</div> : null}
+              {!epgLoading && !currentProgram && nextPrograms.length === 0 ? <div class="xtream-empty">{translate('No programme data for this channel.')}</div> : null}
             </section>
           </section>
         </div>
       )}
       {gridPlayerOpen && selectedChannel ? (
-        <div class="xtream-grid-player-overlay" role="dialog" aria-modal="true" aria-label={'Playing ' + selectedChannel.name}>
+        <div class="xtream-grid-player-overlay" role="dialog" aria-modal="true" aria-label={translate('Playing') + ' ' + selectedChannel.name}>
           <div class="xtream-grid-player-heading">
             <strong>{selectedChannel.name}</strong>
-            <button type="button" class="xtream-action" onClick={function () { markInterruptedPreviewsForRetry(); cancelPreviewJobs(); activePreviewIdRef.current = ''; setPlaybackReady(false); setGridPlayerOpen(false); setPreviewGridEpoch(function (current) { return current + 1; }); }}>Close player</button>
+            <button type="button" class="xtream-action" onClick={function () { markInterruptedPreviewsForRetry(); cancelPreviewJobs(); activePreviewIdRef.current = ''; setPlaybackReady(false); setGridPlayerOpen(false); setPreviewGridEpoch(function (current) { return current + 1; }); }}>{translate('Close player')}</button>
           </div>
           <video ref={videoRef} class="xtream-grid-player-video" muted={muted} playsInline controls preload="none" />
           <div class="xtream-grid-player-footer">
             <span>{videoStatus}</span>
-            <button type="button" class="xtream-action" onClick={toggleMuted}>{muted ? 'Enable sound' : 'Mute'}</button>
+            <button type="button" class="xtream-action" onClick={toggleMuted}>{muted ? translate('Enable sound') : translate('Mute')}</button>
           </div>
         </div>
       ) : null}
