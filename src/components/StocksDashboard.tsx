@@ -170,6 +170,7 @@ export function StocksDashboard(props: StocksDashboardProps) {
   var reqSeqRef = useRef<number>(0);
   var hasLoadedOnceRef = useRef<boolean>(false);
   var selectedSymbolRef = useRef<string>(selectedSymbol);
+  var previousDefaultSymbolRef = useRef<string>(defaultSymbol);
   var selectedRangeRef = useRef<StockRange>(selectedRange);
   var rangeQuotesCacheRef = useRef<{ [rng: string]: StockQuote[] }>({});
   var heroCacheRef = useRef<{ [key: string]: { hero: StockHero; ts: number } }>({});
@@ -245,6 +246,22 @@ export function StocksDashboard(props: StocksDashboardProps) {
         return null;
       });
   }
+
+  useEffect(function () {
+    var previousDefault = previousDefaultSymbolRef.current;
+    previousDefaultSymbolRef.current = defaultSymbol;
+    if (!defaultSymbol || defaultSymbol === previousDefault || selectedSymbolRef.current !== previousDefault) {
+      return;
+    }
+    selectedSymbolRef.current = defaultSymbol;
+    setSelectedSymbol(defaultSymbol);
+    setScrubPoint(null);
+    var cachedHero = heroCacheRef.current[defaultSymbol + ':' + selectedRangeRef.current];
+    setHero(cachedHero ? cachedHero.hero : null);
+    if (isActiveRef.current && !cachedHero) {
+      fetchStocks(defaultSymbol, selectedRangeRef.current, true, true);
+    }
+  }, [defaultSymbol]);
 
   // Quietly preload Stocks once after boot while inactive so first slide rotation is instant
   useEffect(
