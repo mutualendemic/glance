@@ -48,12 +48,12 @@ type ipRateState struct {
 }
 
 type Status struct {
-	Authenticated    bool        `json:"authenticated"`
-	Required         bool        `json:"required"`
-	AnonymousAccess  bool        `json:"anonymousAccess,omitempty"`
-	Misconfigured    bool        `json:"misconfigured,omitempty"`
-	GoogleEnabled    bool        `json:"googleEnabled,omitempty"`
-	User             *GoogleUser `json:"user,omitempty"`
+	Authenticated   bool        `json:"authenticated"`
+	Required        bool        `json:"required"`
+	AnonymousAccess bool        `json:"anonymousAccess,omitempty"`
+	Misconfigured   bool        `json:"misconfigured,omitempty"`
+	GoogleEnabled   bool        `json:"googleEnabled,omitempty"`
+	User            *GoogleUser `json:"user,omitempty"`
 }
 
 func configuredPasscode() string {
@@ -98,7 +98,12 @@ func isVercelRuntime() bool {
 // IsRequired reports whether requests must be authenticated.
 // Local dev without GLANCE_PASSCODE is allowed; Vercel fails closed if unset.
 func IsRequired() bool {
-	return GoogleOAuthPartiallyConfigured() || configuredPasscode() != "" || isVercelRuntime()
+	if isVercelRuntime() {
+		return true
+	}
+	// Google sign-in is optional for local development. It enables private account
+	// settings, but it must not turn the public local dashboard into a PIN gate.
+	return configuredPasscode() != ""
 }
 
 // IsMisconfigured reports true when running on Vercel without GLANCE_PASSCODE
@@ -179,11 +184,16 @@ func VerifyPasscode(submitted string) bool {
 
 // IsAuthenticated checks whether the incoming request is allowed access.
 func IsAuthenticated(r *http.Request) bool {
-	if GoogleOAuthPartiallyConfigured() {
+	passcode := configuredPasscode()
+	if !isVercelRuntime() && passcode == "" {
+		// Local development is open when no PIN is configured, including when
+		// optional Google OAuth credentials are present.
+		return true
+	}
+	if isVercelRuntime() && GoogleOAuthPartiallyConfigured() {
 		_, ok := GoogleSession(r)
 		return ok
 	}
-	passcode := configuredPasscode()
 	if passcode == "" {
 		// Fail closed on Vercel; allow open access locally.
 		return !isVercelRuntime()

@@ -30,7 +30,7 @@ const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2 };
 const JPEG_QUALITY = 90;
 
 const DEFAULT_NEWS_FEEDS = JSON.stringify([
-  { name: 'Hacker News', url: 'https://news.ycombinator.com/rss' },
+  { name: 'Hacker News', url: 'https://hnrss.org/frontpage' },
   { name: 'Bay Area', url: 'https://www.sfgate.com/bayarea/feed/Bay-Area-News-429.php' },
   { name: '中国要闻', url: 'https://www.chinanews.com.cn/rss/importnews.xml' },
 ]);

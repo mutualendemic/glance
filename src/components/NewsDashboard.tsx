@@ -5,7 +5,7 @@ import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import { TopControls } from './TopControls';
 import { translate } from '../utils/i18n';
 
-export var NEWS_STORAGE_KEY = 'glance:lastNews:v6';
+export var NEWS_STORAGE_KEY = 'glance:lastNews:v10';
 var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
 var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v2';
 var NEWS_GRID_SIZE_OPTIONS = [4, 6, 8, 12];
@@ -269,12 +269,13 @@ export function NewsDashboard(props: NewsDashboardProps) {
   );
 
   var anonymousDefaults: NewsFeed[] = props.isAnonymous ? [
+    { name: 'Hacker News', url: 'https://hnrss.org/frontpage', items: [] },
+    { name: 'Google News Portugal', url: 'https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt', items: [] },
+    { name: 'Google News World', url: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt', items: [] },
     { name: 'Krebs on Security', url: 'https://krebsonsecurity.com/feed/', items: [] },
     { name: 'Quanta Magazine', url: 'https://www.quantamagazine.org/feed/', items: [] },
     { name: 'Simon Willison', url: 'https://simonwillison.net/atom/everything/', items: [] },
     { name: 'POLITICO Europe', url: 'https://www.politico.eu/feed/', items: [] },
-    { name: 'Google News Portugal', url: 'https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt', items: [] },
-    { name: 'Google News World', url: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt', items: [] },
     { name: 'Bloomberg', url: 'https://feeds.bloomberg.com/markets/news.rss', items: [] },
   ] : [];
   var feeds: NewsFeed[] = props.isAnonymous

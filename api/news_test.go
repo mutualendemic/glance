@@ -69,7 +69,7 @@ func newsTestResponse(status int, body string) *http.Response {
 }
 
 func TestParseNewsFeedsFromEnv(t *testing.T) {
-	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"},{"name":"Bad","url":"ftp://x"},{"url":" https://example.com/feed.xml "}]`)
+	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://hnrss.org/frontpage"},{"name":"Bad","url":"ftp://x"},{"url":" https://example.com/feed.xml "}]`)
 	feeds := parseNewsFeedsFromEnv()
 	if len(feeds) != 2 || feeds[0].Name != "Hacker News" || feeds[1].Name != "" || feeds[1].URL != "https://example.com/feed.xml" {
 		t.Fatalf("unexpected JSON feeds: %+v", feeds)
@@ -155,7 +155,7 @@ func TestNewsHandlerReadsConfiguredFeeds(t *testing.T) {
 				t.Errorf("expected glance User-Agent, got %q", ua)
 			}
 			switch r.URL.String() {
-			case "https://news.ycombinator.com/rss":
+			case "https://hnrss.org/frontpage":
 				return newsTestResponse(200, testHNRSS), nil
 			case "https://news.google.com/local.rss":
 				return newsTestResponse(200, testGoogleNewsRSS), nil
@@ -173,7 +173,7 @@ func TestNewsHandlerReadsConfiguredFeeds(t *testing.T) {
 	t.Setenv("GLANCE_PASSCODE", "")
 	t.Setenv("VERCEL", "")
 	t.Setenv("NEWS_FEEDS", `[
-		{"name":"Hacker News","url":"https://news.ycombinator.com/rss"},
+		{"name":"Hacker News","url":"https://hnrss.org/frontpage"},
 		{"name":"Sunnyvale","url":"https://news.google.com/local.rss"},
 		{"url":"https://rss.example.com/dw"},
 		{"name":"Down","url":"https://down.example.com/rss"}
@@ -222,7 +222,7 @@ func TestAnonymousNewsUsesDefaultFeedSet(t *testing.T) {
 	t.Setenv("GOOGLE_CLIENT_ID", "test-client")
 	t.Setenv("GOOGLE_CLIENT_SECRET", "test-secret")
 	t.Setenv("GLANCE_SESSION_SECRET", "test-session-secret-0123456789abcdef")
-	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"}]`)
+	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://hnrss.org/frontpage"}]`)
 
 	rec := httptest.NewRecorder()
 	NewsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/news", nil))
@@ -233,7 +233,7 @@ func TestAnonymousNewsUsesDefaultFeedSet(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"Hacker News", "Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Google News Portugal", "Google News World", "Bloomberg"}
+	wantNames := []string{"Hacker News", "Google News Portugal", "Google News World", "Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Bloomberg"}
 	if len(resp.Feeds) != len(wantNames) {
 		t.Fatalf("anonymous feeds should merge existing and default feed sets, got %+v", resp.Feeds)
 	}
@@ -269,7 +269,7 @@ func TestPublicNewsWithoutAuthenticationUsesDefaultFeeds(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Google News Portugal", "Google News World", "Bloomberg"}
+	wantNames := []string{"Hacker News", "Google News Portugal", "Google News World", "Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Bloomberg"}
 	if len(resp.Feeds) != len(wantNames) {
 		t.Fatalf("public feeds should use default feed set, got %+v", resp.Feeds)
 	}
@@ -290,7 +290,7 @@ func TestNewsHandlerUnconfiguredUsesPublicDefaults(t *testing.T) {
 	NewsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/news", nil))
 	var resp NewsResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
-	if rec.Code != http.StatusOK || !resp.Configured || len(resp.Feeds) != 7 {
+	if rec.Code != http.StatusOK || !resp.Configured || len(resp.Feeds) != 8 {
 		t.Fatalf("expected public default feeds, got %d %s", rec.Code, rec.Body.String())
 	}
 }

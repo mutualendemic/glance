@@ -208,6 +208,7 @@ func isLegacyDefaultFeedSet(feeds []FeedSource) bool {
 	if len(feeds) == 4 {
 		legacyURLs := map[string]bool{
 			"https://news.ycombinator.com/rss": true,
+			"https://hnrss.org/frontpage":      true,
 			"https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt": true,
 			"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt":  true,
 			"https://feeds.bloomberg.com/markets/news.rss":                                         true,
@@ -241,6 +242,14 @@ func DefaultNewsFeeds() []FeedSource {
 	return copyFeeds
 }
 
+func newsFeedKey(raw string) string {
+	url := strings.TrimSpace(raw)
+	if url == "https://news.ycombinator.com/rss" || url == "https://hnrss.org/frontpage" {
+		return "hacker-news"
+	}
+	return url
+}
+
 func mergeDefaultNewsFeeds(saved []FeedSource) []FeedSource {
 	defaults := defaultFeeds()
 	savedByID := make(map[string]FeedSource, len(saved))
@@ -249,30 +258,44 @@ func mergeDefaultNewsFeeds(saved []FeedSource) []FeedSource {
 	}
 	merged := make([]FeedSource, 0, len(defaults)+len(saved))
 	seen := make(map[string]bool, len(defaults)+len(saved))
+	seenURLs := make(map[string]bool, len(defaults)+len(saved))
 	for _, source := range defaults {
 		if previous, ok := savedByID[source.ID]; ok {
 			source.Enabled = previous.Enabled
+		} else {
+			key := newsFeedKey(source.URL)
+			for _, savedSource := range saved {
+				if newsFeedKey(savedSource.URL) == key {
+					source.Enabled = savedSource.Enabled
+					break
+				}
+			}
 		}
 		merged = append(merged, source)
 		seen[source.ID] = true
+		seenURLs[newsFeedKey(source.URL)] = true
 	}
 	for _, source := range saved {
-		if !seen[source.ID] {
-			merged = append(merged, source)
-			seen[source.ID] = true
+		url := newsFeedKey(source.URL)
+		if seen[source.ID] || seenURLs[url] {
+			continue
 		}
+		merged = append(merged, source)
+		seen[source.ID] = true
+		seenURLs[url] = true
 	}
 	return merged
 }
 
 func defaultFeeds() []FeedSource {
 	return []FeedSource{
+		{ID: "default-hacker-news", Name: "Hacker News", URL: "https://hnrss.org/frontpage", Enabled: true},
+		{ID: "default-google-portugal", Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
+		{ID: "default-google-world", Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
 		{ID: "default-krebs-on-security", Name: "Krebs on Security", URL: "https://krebsonsecurity.com/feed/", Enabled: true},
 		{ID: "default-quantamagazine", Name: "Quanta Magazine", URL: "https://www.quantamagazine.org/feed/", Enabled: true},
 		{ID: "default-simon-willison", Name: "Simon Willison", URL: "https://simonwillison.net/atom/everything/", Enabled: true},
 		{ID: "default-politico-europe", Name: "POLITICO Europe", URL: "https://www.politico.eu/feed/", Enabled: true},
-		{ID: "default-google-portugal", Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
-		{ID: "default-google-world", Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
 		{ID: "default-bloomberg", Name: "Bloomberg", URL: "https://feeds.bloomberg.com/markets/news.rss", Enabled: true},
 	}
 }

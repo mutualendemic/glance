@@ -31,12 +31,13 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 		t.Fatal("default settings should include RSS and M3U sources")
 	}
 	wantFeeds := []struct{ name, url string }{
+		{"Hacker News", "https://hnrss.org/frontpage"},
+		{"Google News Portugal", "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt"},
+		{"Google News World", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt"},
 		{"Krebs on Security", "https://krebsonsecurity.com/feed/"},
 		{"Quanta Magazine", "https://www.quantamagazine.org/feed/"},
 		{"Simon Willison", "https://simonwillison.net/atom/everything/"},
 		{"POLITICO Europe", "https://www.politico.eu/feed/"},
-		{"Google News Portugal", "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt"},
-		{"Google News World", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt"},
 		{"Bloomberg", "https://feeds.bloomberg.com/markets/news.rss"},
 	}
 	if len(settings.Feeds) != len(wantFeeds) {
@@ -60,7 +61,7 @@ func TestDefaultSettingsCopyStaticSetupButNeverXtreamCredentials(t *testing.T) {
 
 func TestDefaultNewsFeeds(t *testing.T) {
 	feeds := DefaultNewsFeeds()
-	want := []string{"Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Google News Portugal", "Google News World", "Bloomberg"}
+	want := []string{"Hacker News", "Google News Portugal", "Google News World", "Krebs on Security", "Quanta Magazine", "Simon Willison", "POLITICO Europe", "Bloomberg"}
 	if len(feeds) != len(want) {
 		t.Fatalf("default news feeds = %d, want %d", len(feeds), len(want))
 	}
@@ -73,7 +74,7 @@ func TestDefaultNewsFeeds(t *testing.T) {
 
 func TestLegacyDefaultFeedSetDetection(t *testing.T) {
 	legacy := []FeedSource{
-		{Name: "Hacker News", URL: "https://news.ycombinator.com/rss", Enabled: true},
+		{Name: "Hacker News", URL: "https://hnrss.org/frontpage", Enabled: true},
 		{Name: "Google News Portugal", URL: "https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
 		{Name: "Google News World", URL: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt", Enabled: true},
 		{Name: "Bloomberg", URL: "https://feeds.bloomberg.com/markets/news.rss", Enabled: true},
@@ -98,12 +99,12 @@ func TestLegacyDefaultFeedSetDetection(t *testing.T) {
 }
 
 func TestDefaultSettingsAlwaysIncludeAllBuiltInFeeds(t *testing.T) {
-	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"},{"name":"World","url":"https://example.com/world.xml"}]`)
+	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://hnrss.org/frontpage"},{"name":"World","url":"https://example.com/world.xml"}]`)
 	settings := DefaultSettings()
-	if len(settings.Feeds) != 7 {
-		t.Fatalf("expected all seven built-in feeds, got %d feeds: %#v", len(settings.Feeds), settings.Feeds)
+	if len(settings.Feeds) != 8 {
+		t.Fatalf("expected all eight built-in feeds, got %d feeds: %#v", len(settings.Feeds), settings.Feeds)
 	}
-	if settings.Feeds[0].Name != "Krebs on Security" || settings.Feeds[6].Name != "Bloomberg" {
+	if settings.Feeds[0].Name != "Hacker News" || settings.Feeds[7].Name != "Bloomberg" {
 		t.Fatalf("unexpected built-in feed list: %#v", settings.Feeds)
 	}
 }
@@ -111,14 +112,15 @@ func TestDefaultSettingsAlwaysIncludeAllBuiltInFeeds(t *testing.T) {
 func TestMergeDefaultNewsFeedsAddsMissingBuiltInsAndKeepsPreferences(t *testing.T) {
 	saved := []FeedSource{
 		{ID: "default-krebs-on-security", Name: "Old name", URL: "https://krebsonsecurity.com/feed/", Enabled: false},
+		{ID: "default-simon-willison", Name: "Simon Willison", URL: "https://simonwillison.net/atom/everything/", Enabled: true},
 		{ID: "feed-custom", Name: "My feed", URL: "https://example.com/rss", Enabled: true},
 	}
 	merged := mergeDefaultNewsFeeds(saved)
-	if len(merged) != 8 {
-		t.Fatalf("expected seven defaults plus one custom feed, got %d", len(merged))
+	if len(merged) != 9 {
+		t.Fatalf("expected eight defaults plus one custom feed, got %d", len(merged))
 	}
-	if merged[0].Name != "Krebs on Security" || merged[0].Enabled {
-		t.Fatalf("expected canonical default name and saved disabled preference, got %+v", merged[0])
+	if merged[3].Name != "Krebs on Security" || merged[3].Enabled {
+		t.Fatalf("expected canonical default name and saved disabled preference, got %+v", merged[3])
 	}
 	if merged[len(merged)-1].ID != "feed-custom" {
 		t.Fatalf("expected custom feed to remain in list, got %+v", merged[len(merged)-1])

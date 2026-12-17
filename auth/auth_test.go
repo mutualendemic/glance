@@ -31,6 +31,22 @@ func TestLocalOpenAndVercelFailClosedWhenUnset(t *testing.T) {
 	}
 }
 
+func TestLocalGoogleSignInDoesNotRequireAuthentication(t *testing.T) {
+	t.Setenv("GLANCE_PASSCODE", "")
+	t.Setenv("GLANCE_SESSION_SECRET", testSecret)
+	t.Setenv("VERCEL", "")
+	t.Setenv("GOOGLE_CLIENT_ID", "local-client")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "local-secret")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/weather", nil)
+	if IsRequired() || !IsAuthenticated(req) {
+		t.Fatalf("local Google configuration should leave the public dashboard open")
+	}
+	if st := GetStatus(req); !st.Authenticated || st.Required || !st.GoogleEnabled {
+		t.Fatalf("unexpected local auth status: %+v", st)
+	}
+}
+
 func TestPasscodeCookieSigningAndRotationInvalidation(t *testing.T) {
 	t.Setenv("GLANCE_PASSCODE", "4829")
 	t.Setenv("VERCEL", "1")

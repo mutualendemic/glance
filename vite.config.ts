@@ -39,7 +39,7 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: process.env.GLANCE_API_TARGET || 'http://127.0.0.1:8080',
+        target: process.env.GLANCE_API_TARGET || 'http://127.0.0.1:8081',
         changeOrigin: true,
       },
     },
@@ -51,7 +51,7 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: process.env.GLANCE_API_TARGET || 'http://127.0.0.1:8080',
+        target: process.env.GLANCE_API_TARGET || 'http://127.0.0.1:8081',
         changeOrigin: true,
       },
     },

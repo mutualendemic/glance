@@ -66,7 +66,7 @@ const (
 	newsSummaryRunes = 280
 	newsMinSummary   = 12 // shorter "summaries" (e.g. HN's "Comments" link) are dropped
 	newsCacheTTL     = 15 * time.Minute
-	newsCacheVersion = "v3"
+	newsCacheVersion = "v7"
 	newsRetryBackoff = 5 * time.Minute // after a failed fetch, wait before trying again
 	newsMaxFeedBytes = 4 << 20
 )
@@ -119,7 +119,8 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 	forceRefresh := r.URL.Query().Get("refresh") == "1"
 
 	sources := parseNewsFeedsFromEnv()
-	isGoogleGuest := auth.GoogleOAuthConfigured() && !auth.IsAuthenticated(r)
+	_, googleAuthed := auth.GoogleSession(r)
+	isGoogleGuest := auth.GoogleOAuthConfigured() && !googleAuthed
 	isOpenLocal := !auth.IsRequired()
 	if isGoogleGuest || (isOpenLocal && len(sources) == 0) {
 		// Public/anonymous dashboards use the published defaults when no
@@ -128,19 +129,22 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 		seen := make(map[string]bool)
 		merged := make([]NewsFeedConfig, 0, newsMaxFeeds)
 		for _, existing := range sources {
-			url := strings.TrimSpace(existing.URL)
-			if url == "" || seen[url] || len(merged) >= newsMaxFeeds {
+			url := canonicalNewsFeedURL(strings.TrimSpace(existing.URL))
+			existing.URL = url
+			key := newsSourceKey(url)
+			if url == "" || seen[key] || len(merged) >= newsMaxFeeds {
 				continue
 			}
-			seen[url] = true
+			seen[key] = true
 			merged = append(merged, existing)
 		}
 		for _, feed := range userdata.DefaultNewsFeeds() {
 			url := strings.TrimSpace(feed.URL)
-			if !feed.Enabled || !isHTTPURL(url) || seen[url] || len(merged) >= newsMaxFeeds {
+			key := newsSourceKey(url)
+			if !feed.Enabled || !isHTTPURL(url) || seen[key] || len(merged) >= newsMaxFeeds {
 				continue
 			}
-			seen[url] = true
+			seen[key] = true
 			merged = append(merged, NewsFeedConfig{Name: strings.TrimSpace(feed.Name), URL: url})
 		}
 		sources = merged
@@ -208,10 +212,11 @@ func NewsHandler(w http.ResponseWriter, r *http.Request) {
 func userNewsFeedConfigs(saved []userdata.FeedSource) []NewsFeedConfig {
 	feeds := make([]NewsFeedConfig, 0, newsMaxFeeds)
 	for _, source := range saved {
-		if !source.Enabled || !isHTTPURL(strings.TrimSpace(source.URL)) {
+		url := canonicalNewsFeedURL(strings.TrimSpace(source.URL))
+		if !source.Enabled || !isHTTPURL(url) {
 			continue
 		}
-		feeds = append(feeds, NewsFeedConfig{Name: strings.TrimSpace(source.Name), URL: strings.TrimSpace(source.URL)})
+		feeds = append(feeds, NewsFeedConfig{Name: strings.TrimSpace(source.Name), URL: url})
 		if len(feeds) == newsMaxFeeds {
 			break
 		}
@@ -233,7 +238,7 @@ func parseNewsFeedsFromEnv() []NewsFeedConfig {
 		if err := json.Unmarshal([]byte(raw), &parsed); err == nil {
 			for _, f := range parsed {
 				f.Name = strings.TrimSpace(f.Name)
-				f.URL = strings.TrimSpace(f.URL)
+				f.URL = canonicalNewsFeedURL(strings.TrimSpace(f.URL))
 				if isHTTPURL(f.URL) {
 					feeds = append(feeds, f)
 				}
@@ -241,7 +246,7 @@ func parseNewsFeedsFromEnv() []NewsFeedConfig {
 		}
 	} else {
 		for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
-			if u := strings.TrimSpace(part); isHTTPURL(u) {
+			if u := canonicalNewsFeedURL(strings.TrimSpace(part)); isHTTPURL(u) {
 				feeds = append(feeds, NewsFeedConfig{URL: u})
 			}
 		}
@@ -250,6 +255,22 @@ func parseNewsFeedsFromEnv() []NewsFeedConfig {
 		feeds = feeds[:newsMaxFeeds]
 	}
 	return feeds
+}
+
+func canonicalNewsFeedURL(raw string) string {
+	url := strings.TrimSpace(raw)
+	if url == "https://news.ycombinator.com/rss" {
+		return "https://hnrss.org/frontpage"
+	}
+	return url
+}
+
+func newsSourceKey(raw string) string {
+	url := canonicalNewsFeedURL(strings.TrimSpace(raw))
+	if url == "https://hnrss.org/frontpage" {
+		return "hacker-news"
+	}
+	return url
 }
 
 func isHTTPURL(raw string) bool {
