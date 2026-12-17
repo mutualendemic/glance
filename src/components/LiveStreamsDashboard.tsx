@@ -291,7 +291,7 @@ interface LiveStreamTileProps {
 
 function LiveStreamTile(props: LiveStreamTileProps) {
   var videoRef = useRef<HTMLVideoElement>(null);
-  var _statusState = useState('Connecting');
+  var _statusState = useState('Connecting…');
   var status = _statusState[0];
   var setStatus = _statusState[1];
   var _retryState = useState(0);
@@ -330,7 +330,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
       mediaElement.autoplay = true;
       mediaElement.playsInline = true;
       mediaElement.preload = 'auto';
-      setStatus('Connecting');
+      setStatus('Connecting…');
 
       function markPlaying() {
         if (!alive) return;
@@ -416,7 +416,7 @@ function LiveStreamTile(props: LiveStreamTileProps) {
       function startHlsPlayback() {
         if (!alive || hlsStarted) return;
         hlsStarted = true;
-        setStatus('Connecting');
+        setStatus('Connecting…');
         import('hls.js')
           .then(function (hlsModule) {
             if (!alive) return;
@@ -444,9 +444,6 @@ function LiveStreamTile(props: LiveStreamTileProps) {
               mediaElement.play().catch(function (playError) {
                 if (alive) setStatus('Tap to play' + (playError && playError.name ? ': ' + playError.name : ''));
               });
-            });
-            hls.on(HlsRuntime.Events.FRAG_LOADED, function () {
-              if (alive) setStatus('Video data received');
             });
             hls.on(HlsRuntime.Events.ERROR, function (_event, data) {
               if (data.fatal) {
