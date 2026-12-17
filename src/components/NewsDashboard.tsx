@@ -87,7 +87,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
   function renderItem(item: NewsItem, itemIdx: number) {
     return (
       <li
-        key={String(itemIdx) + '-' + item.url}
+        key={String(itemIdx) + '-' + item.title}
         class={CJK_RE.test(item.title) ? 'news-item news-item-zh' : 'news-item'}
         role="button"
         tabIndex={0}
@@ -286,7 +286,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
   var feedPageIndexRef = useRef(0);
   var _gridSizeState = useState<number>(function () {
     var saved = readStorageJSON<number>(NEWS_ITEMS_PER_GRID_KEY);
-    return saved !== null && NEWS_GRID_SIZE_OPTIONS.indexOf(saved) >= 0 ? saved : 12;
+    return saved !== null && NEWS_GRID_SIZE_OPTIONS.indexOf(saved) >= 0 ? saved : 6;
   });
   var itemsPerGrid = _gridSizeState[0];
   var setItemsPerGrid = _gridSizeState[1];
