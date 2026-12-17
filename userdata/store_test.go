@@ -97,14 +97,31 @@ func TestLegacyDefaultFeedSetDetection(t *testing.T) {
 	}
 }
 
-func TestDefaultSettingsUseConfiguredServerFeeds(t *testing.T) {
+func TestDefaultSettingsAlwaysIncludeAllBuiltInFeeds(t *testing.T) {
 	t.Setenv("NEWS_FEEDS", `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"},{"name":"World","url":"https://example.com/world.xml"}]`)
 	settings := DefaultSettings()
-	if len(settings.Feeds) != 2 {
-		t.Fatalf("expected configured server feeds, got %d feeds: %#v", len(settings.Feeds), settings.Feeds)
+	if len(settings.Feeds) != 7 {
+		t.Fatalf("expected all seven built-in feeds, got %d feeds: %#v", len(settings.Feeds), settings.Feeds)
 	}
-	if settings.Feeds[0].Name != "Hacker News" || settings.Feeds[1].Name != "World" || !settings.Feeds[0].Enabled || !settings.Feeds[1].Enabled {
-		t.Fatalf("unexpected configured server feeds: %#v", settings.Feeds)
+	if settings.Feeds[0].Name != "Krebs on Security" || settings.Feeds[6].Name != "Bloomberg" {
+		t.Fatalf("unexpected built-in feed list: %#v", settings.Feeds)
+	}
+}
+
+func TestMergeDefaultNewsFeedsAddsMissingBuiltInsAndKeepsPreferences(t *testing.T) {
+	saved := []FeedSource{
+		{ID: "default-krebs-on-security", Name: "Old name", URL: "https://krebsonsecurity.com/feed/", Enabled: false},
+		{ID: "feed-custom", Name: "My feed", URL: "https://example.com/rss", Enabled: true},
+	}
+	merged := mergeDefaultNewsFeeds(saved)
+	if len(merged) != 8 {
+		t.Fatalf("expected seven defaults plus one custom feed, got %d", len(merged))
+	}
+	if merged[0].Name != "Krebs on Security" || merged[0].Enabled {
+		t.Fatalf("expected canonical default name and saved disabled preference, got %+v", merged[0])
+	}
+	if merged[len(merged)-1].ID != "feed-custom" {
+		t.Fatalf("expected custom feed to remain in list, got %+v", merged[len(merged)-1])
 	}
 }
 
@@ -146,7 +163,14 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoded.Feeds[0].URL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password || !reflect.DeepEqual(decoded.CalendarCountries, settings.CalendarCountries) || !reflect.DeepEqual(decoded.SectionOrder, settings.SectionOrder) {
+	feedURL := ""
+	for _, feed := range decoded.Feeds {
+		if feed.ID == "feed-1" {
+			feedURL = feed.URL
+			break
+		}
+	}
+	if feedURL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password || !reflect.DeepEqual(decoded.CalendarCountries, settings.CalendarCountries) || !reflect.DeepEqual(decoded.SectionOrder, settings.SectionOrder) {
 		t.Fatal("encrypted sources did not round-trip")
 	}
 	if view := View(decoded); view.Xtream[0].Configured != true || !view.Xtream[0].CategoriesConfigured || !reflect.DeepEqual(view.Xtream[0].CategoryIDs, []string{"12", "34"}) {

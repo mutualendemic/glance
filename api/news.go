@@ -61,7 +61,7 @@ type NewsResponse struct {
 
 const (
 	newsUserAgent    = "glance-dashboard/1.0 (personal wall dashboard)"
-	newsMaxFeeds     = 8
+	newsMaxFeeds     = 40
 	newsItemsPerFeed = 15
 	newsSummaryRunes = 280
 	newsMinSummary   = 12 // shorter "summaries" (e.g. HN's "Comments" link) are dropped

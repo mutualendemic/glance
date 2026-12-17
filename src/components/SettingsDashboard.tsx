@@ -145,6 +145,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
   }, []);
 
   function updateSource(key: 'feeds' | 'm3uSources' | 'xtreamSources', id: string, field: string, value: string | boolean) {
+    if (key === 'feeds' && id.indexOf('default-') === 0 && field !== 'enabled') return;
     setForm(function (previous) {
       var next = Object.assign({}, previous);
       (next[key] as any[]) = (previous[key] as any[]).map(function (source: any) {
@@ -168,6 +169,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
   }
 
   function removeSource(kind: 'feeds' | 'm3uSources' | 'xtreamSources', id: string) {
+    if (kind === 'feeds' && id.indexOf('default-') === 0) return;
     setForm(function (previous) {
       var next = Object.assign({}, previous);
       next[kind] = (previous[kind] as any[]).filter(function (source: any) { return source.id !== id; }) as any;
@@ -470,14 +472,17 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
             </section> : null}
 
             {activePage === 'news' ? <section class="settings-section">
-              <div class="settings-section-heading"><div><h2>RSS sources</h2><p>Saved URLs are encrypted and never returned to the browser. Leave a saved URL blank to keep it.</p></div><button type="button" class="settings-add" onClick={function () { addSource('feeds'); }}>Add RSS</button></div>
+              <div class="settings-section-heading"><div><h2>RSS sources</h2><p>Default feeds can only be disabled. Feeds you add can be edited or removed. Saved URLs are encrypted.</p></div><button type="button" class="settings-add" onClick={function () { addSource('feeds'); }}>Add RSS</button></div>
               {sectionToggle('news')}
               {form.feeds.map(function (source) {
-                return <div class="settings-row settings-source-row" key={source.id}>
-                  <label>Name<input value={source.name} onInput={function (event) { updateSource('feeds', source.id, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
-                  <label class="settings-url-field">Feed URL<input type="url" value={source.url} placeholder={source.configured ? 'Saved securely — enter a new URL to replace' : 'https://example.com/feed.xml'} onInput={function (event) { updateSource('feeds', source.id, 'url', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                var isDefault = source.id.indexOf('default-') === 0;
+                return <div class={isDefault ? 'settings-row settings-source-row settings-default-source-row' : 'settings-row settings-source-row'} key={source.id}>
+                  {isDefault ? <div class="settings-source-name">{source.name}<small>Default feed</small></div> : <>
+                    <label>Name<input value={source.name} onInput={function (event) { updateSource('feeds', source.id, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                    <label class="settings-url-field">Feed URL<input type="url" value={source.url} placeholder={source.configured ? 'Saved securely — enter a new URL to replace' : 'https://example.com/feed.xml'} onInput={function (event) { updateSource('feeds', source.id, 'url', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  </>}
                   <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (event) { updateSource('feeds', source.id, 'enabled', (event.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>
-                  <button type="button" class="settings-remove" onClick={function () { removeSource('feeds', source.id); }}>Remove</button>
+                  {!isDefault ? <button type="button" class="settings-remove" onClick={function () { removeSource('feeds', source.id); }}>Remove</button> : null}
                 </div>;
               })}
             </section> : null}

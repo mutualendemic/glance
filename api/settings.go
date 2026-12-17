@@ -225,6 +225,37 @@ func validateUserSettings(settings userdata.Settings) error {
 	if len(settings.Feeds) > newsMaxFeeds {
 		return fmt.Errorf("a maximum of %d RSS feeds is supported", newsMaxFeeds)
 	}
+	defaultFeeds := userdata.DefaultSettings().Feeds
+	defaultFeedByID := make(map[string]userdata.FeedSource, len(defaultFeeds))
+	for _, feed := range defaultFeeds {
+		defaultFeedByID[feed.ID] = feed
+	}
+	for _, feed := range settings.Feeds {
+		if defaultFeed, isDefault := defaultFeedByID[feed.ID]; isDefault && strings.TrimSpace(feed.Name) != strings.TrimSpace(defaultFeed.Name) {
+			return fmt.Errorf("default RSS feed names cannot be changed")
+		}
+	}
+	hasDefaultFeed := false
+	for _, feed := range settings.Feeds {
+		if _, isDefault := defaultFeedByID[feed.ID]; isDefault {
+			hasDefaultFeed = true
+			break
+		}
+	}
+	if hasDefaultFeed {
+		for id := range defaultFeedByID {
+			found := false
+			for _, feed := range settings.Feeds {
+				if feed.ID == id {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return fmt.Errorf("default RSS feeds cannot be removed")
+			}
+		}
+	}
 	if err := validateSourceIDs(len(settings.Feeds), func(i int) (string, string, error) { return settings.Feeds[i].ID, settings.Feeds[i].URL, nil }); err != nil {
 		return fmt.Errorf("RSS feeds: %w", err)
 	}

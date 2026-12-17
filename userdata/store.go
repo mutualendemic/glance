@@ -190,9 +190,6 @@ func DefaultSettings() Settings {
 		cfg = config.DashboardConfig{Units: "C", TimeFormat: "24h", Calendar: config.CalendarConfig{Country: "PT"}}
 	}
 	feeds := defaultFeeds()
-	if envFeeds := parseEnvFeeds(os.Getenv("NEWS_FEEDS")); len(envFeeds) > 0 {
-		feeds = envFeeds
-	}
 	return Settings{
 		Units:             cfg.Units,
 		CalendarCountries: append([]string(nil), cfg.Calendar.Countries...),
@@ -212,14 +209,14 @@ func isLegacyDefaultFeedSet(feeds []FeedSource) bool {
 		legacyURLs := map[string]bool{
 			"https://news.ycombinator.com/rss": true,
 			"https://news.google.com/rss/headlines/section/geo/Portugal?hl=pt-PT&gl=PT&ceid=PT:pt": true,
-			"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt": true,
-			"https://feeds.bloomberg.com/markets/news.rss": true,
+			"https://news.google.com/rss/headlines/section/topic/WORLD?hl=pt-PT&gl=PT&ceid=PT:pt":  true,
+			"https://feeds.bloomberg.com/markets/news.rss":                                         true,
 		}
 		currentURLs := map[string]bool{
-			"https://krebsonsecurity.com/feed/": true,
-			"https://www.quantamagazine.org/feed/": true,
+			"https://krebsonsecurity.com/feed/":          true,
+			"https://www.quantamagazine.org/feed/":       true,
 			"https://simonwillison.net/atom/everything/": true,
-			"https://www.politico.eu/feed/": true,
+			"https://www.politico.eu/feed/":              true,
 		}
 		legacyMatch := true
 		currentMatch := true
@@ -242,6 +239,30 @@ func DefaultNewsFeeds() []FeedSource {
 	copyFeeds := make([]FeedSource, len(feeds))
 	copy(copyFeeds, feeds)
 	return copyFeeds
+}
+
+func mergeDefaultNewsFeeds(saved []FeedSource) []FeedSource {
+	defaults := defaultFeeds()
+	savedByID := make(map[string]FeedSource, len(saved))
+	for _, source := range saved {
+		savedByID[source.ID] = source
+	}
+	merged := make([]FeedSource, 0, len(defaults)+len(saved))
+	seen := make(map[string]bool, len(defaults)+len(saved))
+	for _, source := range defaults {
+		if previous, ok := savedByID[source.ID]; ok {
+			source.Enabled = previous.Enabled
+		}
+		merged = append(merged, source)
+		seen[source.ID] = true
+	}
+	for _, source := range saved {
+		if !seen[source.ID] {
+			merged = append(merged, source)
+			seen[source.ID] = true
+		}
+	}
+	return merged
 }
 
 func defaultFeeds() []FeedSource {
@@ -414,8 +435,49 @@ func encodeSettingsWithExisting(settings Settings, existing storedSettings) (sto
 }
 
 func encodeFeedSources(sources []FeedSource, existing []storedSource, key []byte) ([]storedSource, error) {
-	return encodeSources(existing, key, len(sources), func(i int) (string, string, bool, string, error) {
-		source := sources[i]
+	oldByID := make(map[string]storedSource, len(existing))
+	for _, source := range existing {
+		oldByID[source.ID] = source
+	}
+	defaults := make(map[string]FeedSource)
+	for _, source := range defaultFeeds() {
+		defaults[source.ID] = source
+	}
+	normalized := append([]FeedSource(nil), sources...)
+	for i := range normalized {
+		source := &normalized[i]
+		if !strings.HasPrefix(source.ID, "default-") {
+			continue
+		}
+		if canonical, exists := defaults[source.ID]; exists {
+			if strings.TrimSpace(source.Name) != canonical.Name {
+				return nil, errors.New("default RSS feed names cannot be changed")
+			}
+			if source.URL == "" {
+				source.URL = canonical.URL
+			}
+		}
+		old, exists := oldByID[source.ID]
+		if exists && strings.TrimSpace(source.Name) != strings.TrimSpace(old.Name) {
+			return nil, errors.New("default RSS feed names cannot be changed")
+		}
+	}
+	for id, source := range oldByID {
+		if strings.HasPrefix(id, "default-") {
+			found := false
+			for _, submitted := range sources {
+				if submitted.ID == id {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return nil, fmt.Errorf("default RSS feed %q cannot be removed", source.Name)
+			}
+		}
+	}
+	return encodeSources(existing, key, len(normalized), func(i int) (string, string, bool, string, error) {
+		source := normalized[i]
 		return source.ID, source.Name, source.Enabled, source.URL, nil
 	})
 }
@@ -524,6 +586,7 @@ func decodeSettings(stored storedSettings) (Settings, error) {
 	}
 	settings := Settings{Units: stored.Units, CalendarCountries: countries, CalendarCountry: countries[0], SectionOrder: append([]string(nil), stored.SectionOrder...), TimeFormat: stored.TimeFormat, Cities: stored.Cities, Stocks: stored.Stocks, Slides: slidesWithDefaults(stored.Slides)}
 	if len(stored.Feeds)+len(stored.M3USources)+len(stored.Xtream) == 0 {
+		settings.Feeds = mergeDefaultNewsFeeds(nil)
 		return settings, nil
 	}
 	key, err := encryptionKey()
@@ -540,6 +603,7 @@ func decodeSettings(stored storedSettings) (Settings, error) {
 	if isLegacyDefaultFeedSet(settings.Feeds) {
 		settings.Feeds = defaultFeeds()
 	}
+	settings.Feeds = mergeDefaultNewsFeeds(settings.Feeds)
 	for _, source := range stored.M3USources {
 		secret, err := decryptSecret(key, source.Encrypted)
 		if err != nil {

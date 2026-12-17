@@ -118,6 +118,26 @@ func TestSettingsValidationRejectsUnsafeSourceIDs(t *testing.T) {
 	}
 }
 
+func TestSettingsValidationProtectsDefaultRSSFeeds(t *testing.T) {
+	t.Setenv("NEWS_FEEDS", "")
+	defaults := userdata.DefaultSettings().Feeds
+	settings := userdata.Settings{
+		Units: "C", TimeFormat: "24h",
+		Cities: []config.CityConfig{{ID: "home", Name: "Home", Lat: 0, Lon: 0, Timezone: "UTC"}},
+		Feeds:  append([]userdata.FeedSource(nil), defaults...),
+	}
+	settings.Feeds = settings.Feeds[:len(settings.Feeds)-1]
+	if err := validateUserSettings(settings); err == nil {
+		t.Fatal("expected removal of a default RSS feed to be rejected")
+	}
+
+	settings.Feeds = append([]userdata.FeedSource(nil), defaults...)
+	settings.Feeds[0].Name = "Renamed Default"
+	if err := validateUserSettings(settings); err == nil {
+		t.Fatal("expected renaming a default RSS feed to be rejected")
+	}
+}
+
 func TestPersonalXtreamUsesSubmittedSourceInsteadOfLegacyEnvironment(t *testing.T) {
 	t.Setenv("XTREAM_BASE_URL", "https://legacy.example")
 	t.Setenv("XTREAM_USERNAME", "legacy-user")
