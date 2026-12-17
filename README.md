@@ -1,25 +1,22 @@
 # Glance
 
-An ambient personal wall dashboard PWA designed for an **iPad mini 2 (iOS 12.5.7, Landscape 1024×768)** — and modern iPads/desktops — with a **Go** API backend. Host it **locally on your LAN** or **serverless on Vercel**.
-
-> [!TIP]
-> Prefer a ready-built native iPad app instead of self-hosting? If you’d rather skip the Vercel setup, GitHub forks, and config files, I also built a native iPadOS version — [Solari: Always-On Display](https://apps.apple.com/us/app/solari-always-on-display/id6839708217) — that works out of the box. Zero hosting or API keys.
+An ambient personal wall dashboard PWA for mobile, tablet, desktop, and wall-mounted displays, with a **Go** API backend. Host it **locally on your LAN** or **serverless on Vercel**.
 
 ## Screenshots
 
-Try the live [Glance demo](https://glance.flutu.eu) as an anonymous guest to explore the public slides without signing in. The checked-in dashboard images below are the existing 1024×768 landscape captures (Retina 2×). The screenshot script now targets 390×844 mobile portrait; run the command below to refresh the images. Stream capture waits up to 90 seconds for a decoded video frame, so it can take longer than the static dashboards.
+Open the [public Glance demo](https://glance.flutu.eu) anonymously to view the public dashboards without signing in. These 500×844 portrait screenshots were captured from the public site. The streams image was saved after playable video frames loaded.
 
-| Weather | Stocks |
+| **Weather** | **Stocks** |
 |---|---|
-| ![Weather dashboard: live clock, current conditions, 24-hour ribbon, 5-day forecast, air quality, and multi-city cards](docs/screenshots/weather.jpg) | ![Stocks dashboard: selected symbol chart with timeframes and a 20-card watchlist](docs/screenshots/stocks.jpg) |
-| **Calendar** (demo mode) | **World** |
-| ![Calendar dashboard: month grid of color-coded Work, Personal, and Family events with public holidays from selected countries, today's agenda, and a trip countdown](docs/screenshots/calendar.jpg) | ![World dashboard: day/night map with city arcs, aurora oval, ISS orbit, earthquakes, and FX currency cards](docs/screenshots/world.jpg) |
-| **Headlines** | **Photos** (demo mode) |
-| ![Headlines dashboard: one column per RSS feed — Hacker News, Bay Area local news, and Chinese headlines](docs/screenshots/news.jpg) | ![Photos frame: full-bleed stock photo with capture date and location overlay](docs/screenshots/photos.jpg) |
-| **Live Streams** (public anonymous playlist) | **Night Ambient** |
-| [![Live streams dashboard: public M3UPT channel matrix with decoded video tiles](docs/screenshots/streams.png)](https://glance.flutu.eu) | ![Night ambient mode: minimal analog clock with ticking second hand alongside date, current weather, and sunrise countdown](docs/screenshots/ambient.jpg) |
+| [![Weather dashboard in portrait](docs/screenshots/weather-mobile.png)](https://glance.flutu.eu) | [![Stocks dashboard in portrait](docs/screenshots/stocks-mobile.png)](https://glance.flutu.eu) |
+| **Calendar** (demo data) | **World** |
+| [![Calendar dashboard in portrait](docs/screenshots/calendar-mobile.png)](https://glance.flutu.eu/?demo=calendar) | [![World dashboard in portrait](docs/screenshots/world-mobile.png)](https://glance.flutu.eu) |
+| **Headlines** | **Live Streams** (public playlist) |
+| [![Headlines dashboard in portrait](docs/screenshots/news-mobile.png)](https://glance.flutu.eu) | [![Live streams dashboard in portrait](docs/screenshots/streams-mobile.png)](https://glance.flutu.eu) |
+| **Night Ambient** (demo mode) | |
+| [![Night ambient dashboard in portrait](docs/screenshots/ambient-mobile.png)](https://glance.flutu.eu/?demo=ambient) | |
 
-Xtream Live TV is account/provider-configured and is not included in the anonymous public gallery.
+Photos are disabled on the public anonymous deployment; Xtream TV requires account/provider configuration, so neither is pictured here.
 
 ---
 
@@ -58,15 +55,15 @@ Glance works out of the box with live Weather, Stocks, and World data (no API ke
    ```
 
 3. **Start the backend API and frontend in two terminals:**
-   - **For daily wall-display use (recommended for iPad mini 2 / Safari 12 over LAN):**
+   - **For daily wall-display use over your LAN:**
      ```bash
      # Terminal 1 — Go API (http://127.0.0.1:8080/api/*)
      npm run dev:api
 
-     # Terminal 2 — Safari 12-compatible production build served on your LAN (port 4173)
+     # Terminal 2 — production build served on your LAN (port 4173)
      npm run build && npm run preview
      ```
-     Open `http://<your-computer-lan-ip>:4173` on your iPad (or `http://localhost:4173` on the same machine). Vite automatically proxies `/api/*` to the Go server on `127.0.0.1:8080`.
+     Open `http://<your-computer-lan-ip>:4173` on a phone, tablet, or desktop (or `http://localhost:4173` on the same machine). Vite automatically proxies `/api/*` to the Go server on `127.0.0.1:8080`.
 
    - **For active development with live reload (Mac / modern browsers):**
      ```bash
@@ -190,12 +187,12 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 
 ---
 
-### 4. Wall-Mounted iPad Setup
+### 4. Wall-Mounted Display Setup
 
-1. Open your Vercel `https://...` URL (or local `http://<lan-ip>:4173`) in **Safari** on the iPad.
-2. Tap **Share → Add to Home Screen** and launch **Glance** from the Home Screen for full-screen PWA mode.
-3. On an older **iPad mini 2**, tap the top-center **Motion** icon once to switch to **Static** sky mode (saved per device so the A7 stays cool 24/7).
-4. Set **Settings → Display & Brightness → Auto-Lock → Never** (and optionally enable **Do Not Disturb** or **Guided Access**).
+1. Open the Vercel `https://...` URL or local `http://<lan-ip>:4173` in a modern browser.
+2. Enable the display's full-screen mode.
+3. Disable screen sleep and automatic lock to keep the dashboard visible continuously.
+4. Use the **Motion** control to switch between animated and static sky modes when running on limited hardware.
 
 ---
 
@@ -212,7 +209,7 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 - **Live Streams (Slide 7):** Responsive HLS/DASH matrix from the selected per-account M3U playlist (new accounts start with the public M3UPT playlist). Sources are checked and unavailable channels are filtered; swipe between channel groups. Playback is muted by default with a pause control and one-stream-at-a-time audio. Anonymous guest access uses the public demo playlist when enabled by the deployment.
 - **Xtream Live TV & EPG (Slide 8):** Each Google account can add and select its own Xtream providers in Dashboard settings. Credentials are encrypted in MongoDB; authenticated channel responses include direct provider playback URLs, so the selected account's credentials are available to its browser and provider requests go directly from the browser to the provider. Providers must allow browser playback (including CORS for HLS). Selecting a category loads EPG for its channels (three requests at a time), shows current programmes, and caches guide data per provider in browser storage. Legacy PIN/local installs may continue to use server-wide `XTREAM_*` environment variables.
 - **Night Ambient Mode:** During `nightMode` hours (11 PM–7 AM default), shows a dimmed analog clock with ticking second hand, date, Home weather, and sunrise countdown with subtle anti-burn-in pixel drift; pauses background timers and canvas animation until tapped.
-- **24/7 iPad mini 2 (iOS 12) Stability:** Preact + Vite classic ES5 Safari 12 bundle (~127 KB gzipped + ~21 KB polyfills, no `<script type="module">` traps), offline `localStorage`/Service Worker resilience, auto-reload on new deployments, and a silent daily 3:30 AM reload.
+- **24/7 Display Stability:** Preact + Vite production bundle, offline `localStorage`/Service Worker resilience, auto-reload on new deployments, and a silent daily 3:30 AM reload.
 
 ---
 
@@ -229,7 +226,7 @@ Append `?demo=<mode>` to the URL to preview states immediately:
 
 ## Architecture
 
-- **Frontend (`src/`):** Preact + TypeScript + Safari 12-safe CSS + 2D `<canvas>` weather backdrop and vector SVG charts/maps.
+- **Frontend (`src/`):** Preact + TypeScript + responsive CSS + 2D `<canvas>` weather backdrop and vector SVG charts/maps.
 - **Shared Config (`config/`):** Embeds `config/dashboard.config.json` via `//go:embed` for Vercel while supporting live-from-disk overrides in local dev.
 - **Go API (`api/`, `auth/`, `userdata/`):** Handlers for `/api/auth`, `/api/settings`, `/api/weather`, `/api/stocks`, `/api/calendar`, `/api/photos`, `/api/world`, `/api/news`, `/api/summary`, `/api/streams`, and `/api/xtream`. MongoDB stores account-specific settings; private source URLs and provider credentials are encrypted with AES-GCM.
 - **Local Dev Server (`cmd/devserver/main.go`):** Mounts all `/api/*` handlers on `127.0.0.1:8080`, loads `.env.local`/`.env`, and reads `config/dashboard.config.json` live from disk.
@@ -238,7 +235,7 @@ Append `?demo=<mode>` to the URL to preview states immediately:
 
 ```bash
 npm run test:api     # Go unit tests
-npm run build        # TypeScript check + Vite Safari 12 production build
+npm run build        # TypeScript check + Vite production build
 npm run screenshots  # Refresh docs/screenshots/*.jpg using local servers + headless Chrome; stream capture waits for a decoded frame
 ```
 
