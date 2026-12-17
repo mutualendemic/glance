@@ -66,7 +66,7 @@ const (
 	newsSummaryRunes = 280
 	newsMinSummary   = 12 // shorter "summaries" (e.g. HN's "Comments" link) are dropped
 	newsCacheTTL     = 15 * time.Minute
-	newsCacheVersion = "v8"
+	newsCacheVersion = "v9"
 	newsRetryBackoff = 5 * time.Minute // after a failed fetch, wait before trying again
 	newsMaxFeedBytes = 4 << 20
 )

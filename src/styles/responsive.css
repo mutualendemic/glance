@@ -2049,11 +2049,6 @@
     font-size: 19px;
   }
 
-  .news-item-title,
-  .news-item-zh .news-item-title {
-    font-size: 11px;
-  }
-
   .live-streams-controls {
     max-width: 100%;
   }
@@ -2504,5 +2499,50 @@
   .world-fx-row .world-fx-sub,
   .world-fx-row.world-fx-row-compact .world-fx-sub {
     font-size: 8px;
+  }
+}
+
+/* Portrait news: scale each item type to the selected number of items. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .news-list-track-compact .news-item-title,
+  .news-list-track-compact .news-item-zh .news-item-title {
+    font-size: 18px;
+    line-height: 1.28;
+  }
+
+  .news-list-track-compact .news-item-summary {
+    font-size: 12px;
+    line-height: 1.36;
+  }
+
+  .news-list-track-balanced .news-item-title,
+  .news-list-track-balanced .news-item-zh .news-item-title {
+    font-size: 17px;
+    line-height: 1.28;
+  }
+
+  .news-list-track-balanced .news-item-summary {
+    font-size: 12px;
+    line-height: 1.34;
+  }
+
+  .news-list-track-dense .news-item-title,
+  .news-list-track-dense .news-item-zh .news-item-title {
+    font-size: 15px;
+    line-height: 1.28;
+  }
+
+  .news-list-track-dense .news-item-summary {
+    display: none;
+  }
+
+  .news-list-track-ultra-dense .news-item-title,
+  .news-list-track-ultra-dense .news-item-zh .news-item-title {
+    font-size: 13px;
+    line-height: 1.30;
+  }
+
+  .news-list-track-ultra-dense .news-item-summary {
+    display: none;
   }
 }

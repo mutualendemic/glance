@@ -5,9 +5,9 @@ import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import { TopControls } from './TopControls';
 import { translate } from '../utils/i18n';
 
-export var NEWS_STORAGE_KEY = 'glance:lastNews:v10';
+export var NEWS_STORAGE_KEY = 'glance:lastNews:v11';
 var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
-var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v2';
+var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v3';
 var NEWS_GRID_SIZE_OPTIONS = [4, 6, 8, 12];
 var NEWS_POLL_MS = 15 * 60 * 1000;
 
@@ -159,7 +159,7 @@ function NewsFeedColumn(props: NewsFeedColumnProps) {
                 var pageItems = items.slice(page * props.itemsPerPage, (page + 1) * props.itemsPerPage);
                 return (
                   <div class="news-item-page" key={'page-' + String(page)} aria-label={'Stories page ' + String(page + 1)}>
-                    <ol class={props.itemsPerPage >= 12 ? 'news-list-track news-list-track-ultra-dense' : props.itemsPerPage >= 8 ? 'news-list-track news-list-track-dense' : 'news-list-track'}>
+                    <ol class={props.itemsPerPage === 12 ? 'news-list-track news-list-track-ultra-dense' : props.itemsPerPage >= 8 ? 'news-list-track news-list-track-dense' : props.itemsPerPage === 6 ? 'news-list-track news-list-track-balanced' : props.itemsPerPage === 4 ? 'news-list-track news-list-track-compact' : 'news-list-track'}>
                       {pageItems.map(function (item, itemIdx) { return renderItem(item, page * props.itemsPerPage + itemIdx); })}
                     </ol>
                   </div>
@@ -286,7 +286,7 @@ export function NewsDashboard(props: NewsDashboardProps) {
   var feedPageIndexRef = useRef(0);
   var _gridSizeState = useState<number>(function () {
     var saved = readStorageJSON<number>(NEWS_ITEMS_PER_GRID_KEY);
-    return saved !== null && NEWS_GRID_SIZE_OPTIONS.indexOf(saved) >= 0 ? saved : 6;
+    return saved !== null && NEWS_GRID_SIZE_OPTIONS.indexOf(saved) >= 0 ? saved : 4;
   });
   var itemsPerGrid = _gridSizeState[0];
   var setItemsPerGrid = _gridSizeState[1];

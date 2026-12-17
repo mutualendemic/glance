@@ -537,7 +537,7 @@ async function main() {
       });
       if (page.name === 'news') {
         await cdp.send('Runtime.evaluate', {
-          expression: `localStorage.setItem('glance:news-items-per-grid:v2', '6')`,
+          expression: `localStorage.setItem('glance:news-items-per-grid:v3', '4')`,
         });
       }
 
