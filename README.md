@@ -7,7 +7,7 @@ An ambient personal wall dashboard PWA designed for an **iPad mini 2 (iOS 12.5.7
 
 ## Screenshots
 
-Try the live [Glance demo](https://glance.flutu.eu) as an anonymous guest to explore the public slides without signing in. Screenshot captures use a 390×844 mobile portrait viewport at Retina 2×; run the command below to refresh the dashboard examples. Stream capture waits up to 90 seconds for a decoded video frame, so it can take longer than the static dashboards.
+Try the live [Glance demo](https://glance.flutu.eu) as an anonymous guest to explore the public slides without signing in. The checked-in dashboard images below are the existing 1024×768 landscape captures (Retina 2×). The screenshot script now targets 390×844 mobile portrait; run the command below to refresh the images. Stream capture waits up to 90 seconds for a decoded video frame, so it can take longer than the static dashboards.
 
 | Weather | Stocks |
 |---|---|
@@ -16,8 +16,10 @@ Try the live [Glance demo](https://glance.flutu.eu) as an anonymous guest to exp
 | ![Calendar dashboard: month grid of color-coded Work, Personal, and Family events with public holidays from selected countries, today's agenda, and a trip countdown](docs/screenshots/calendar.jpg) | ![World dashboard: day/night map with city arcs, aurora oval, ISS orbit, earthquakes, and FX currency cards](docs/screenshots/world.jpg) |
 | **Headlines** | **Photos** (demo mode) |
 | ![Headlines dashboard: one column per RSS feed — Hacker News, Bay Area local news, and Chinese headlines](docs/screenshots/news.jpg) | ![Photos frame: full-bleed stock photo with capture date and location overlay](docs/screenshots/photos.jpg) |
-| **Night Ambient** | |
-| ![Night ambient mode: minimal analog clock with ticking second hand alongside date, current weather, and sunrise countdown](docs/screenshots/ambient.jpg) | |
+| **Live Streams** (public anonymous playlist) | **Night Ambient** |
+| [![Live streams dashboard: public M3UPT channel matrix with decoded video tiles](docs/screenshots/streams.png)](https://glance.flutu.eu) | ![Night ambient mode: minimal analog clock with ticking second hand alongside date, current weather, and sunrise countdown](docs/screenshots/ambient.jpg) |
+
+Xtream Live TV is account/provider-configured and is not included in the anonymous public gallery.
 
 ---
 
