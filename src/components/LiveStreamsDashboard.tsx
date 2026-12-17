@@ -4,8 +4,8 @@ import type Hls from 'hls.js';
 import type { MediaPlayerClass } from 'dashjs';
 
 var STREAMS_API_URL = '/api/streams';
-var DEFAULT_STREAMS_PER_PAGE = 4;
-var STREAMS_TILE_COUNT_KEY = 'glance-m3u-tile-count-v1';
+var DEFAULT_STREAMS_PER_PAGE = 8;
+var STREAMS_TILE_COUNT_KEY = 'glance-m3u-tile-count-v2';
 var STREAMS_AUTO_ROTATE_KEY = 'glance-m3u-auto-rotate-v1';
 var STREAMS_MIN_PANEL_ROTATE_MS = 6000;
 var DEFAULT_STREAMS_SLIDE_SECONDS = 30;
@@ -74,6 +74,7 @@ interface StreamsResponse {
 
 interface LiveStreamsDashboardProps {
   isActive: boolean;
+  rotationActivation?: number;
   slideIntervalSeconds?: number;
   rotationPaused?: boolean;
   onUnauthorized?: () => void;
@@ -662,11 +663,15 @@ export function LiveStreamsDashboard(props: LiveStreamsDashboardProps) {
   });
   var pageSize = _pageSizeState[0];
   var setPageSize = _pageSizeState[1];
-  var _autoRotateState = useState<boolean>(function () {
-    return readStorageJSON<boolean>(STREAMS_AUTO_ROTATE_KEY) !== false;
-  });
+  var _autoRotateState = useState<boolean>(false);
   var autoRotate = _autoRotateState[0];
   var setAutoRotate = _autoRotateState[1];
+  useEffect(function () {
+    if (props.rotationActivation && props.rotationActivation > 0) {
+      setAutoRotate(true);
+      writeStorageJSON(STREAMS_AUTO_ROTATE_KEY, true);
+    }
+  }, [props.rotationActivation]);
   var _rotationTickState = useState(0);
   var rotationTick = _rotationTickState[0];
   var setRotationTick = _rotationTickState[1];

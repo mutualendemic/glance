@@ -36,6 +36,7 @@ var STOCKS_AUTO_ROTATE_KEY = 'glance:stocks-auto-rotate:v1';
 
 interface StocksDashboardProps {
   isActive: boolean;
+  rotationActivation?: number;
   slideShowActive?: boolean;
   preload?: boolean;
   timeFormat: TimeFormat;
@@ -153,11 +154,15 @@ export function StocksDashboard(props: StocksDashboardProps) {
   var _pageState = useState<number>(0);
   var pageIndex = _pageState[0];
   var setPageIndex = _pageState[1];
-  var _autoRotateState = useState<boolean>(function () {
-    return readStorageJSON<boolean>(STOCKS_AUTO_ROTATE_KEY) !== false;
-  });
+  var _autoRotateState = useState<boolean>(false);
   var autoRotate = _autoRotateState[0];
   var setAutoRotate = _autoRotateState[1];
+  useEffect(function () {
+    if (props.rotationActivation && props.rotationActivation > 0) {
+      setAutoRotate(true);
+      writeStorageJSON(STOCKS_AUTO_ROTATE_KEY, true);
+    }
+  }, [props.rotationActivation]);
   var swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   var suppressSwipeClickRef = useRef<boolean>(false);
 

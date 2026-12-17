@@ -7,7 +7,7 @@ import { translate } from '../utils/i18n';
 
 export var NEWS_STORAGE_KEY = 'glance:lastNews:v6';
 var NEWS_AUTO_ROTATE_KEY = 'glance:news-auto-rotate:v1';
-var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v1';
+var NEWS_ITEMS_PER_GRID_KEY = 'glance:news-items-per-grid:v2';
 var NEWS_GRID_SIZE_OPTIONS = [4, 6, 8, 12];
 var NEWS_POLL_MS = 15 * 60 * 1000;
 
@@ -22,6 +22,7 @@ interface NewsDashboardProps {
   nowMs: number;
   isRefreshing: boolean;
   isAnonymous?: boolean;
+  rotationActivation?: number;
   rotationPaused?: boolean;
   onRefresh: () => void;
   onUnauthorized?: () => void;
@@ -285,15 +286,19 @@ export function NewsDashboard(props: NewsDashboardProps) {
   var feedPageIndexRef = useRef(0);
   var _gridSizeState = useState<number>(function () {
     var saved = readStorageJSON<number>(NEWS_ITEMS_PER_GRID_KEY);
-    return saved !== null && NEWS_GRID_SIZE_OPTIONS.indexOf(saved) >= 0 ? saved : 4;
+    return saved !== null && NEWS_GRID_SIZE_OPTIONS.indexOf(saved) >= 0 ? saved : 12;
   });
   var itemsPerGrid = _gridSizeState[0];
   var setItemsPerGrid = _gridSizeState[1];
-  var _feedRotationState = useState<boolean>(function () {
-    return readStorageJSON<boolean>(NEWS_AUTO_ROTATE_KEY) === false;
-  });
+  var _feedRotationState = useState<boolean>(true);
   var feedRotationPaused = _feedRotationState[0];
   var setFeedRotationPaused = _feedRotationState[1];
+  useEffect(function () {
+    if (props.rotationActivation && props.rotationActivation > 0) {
+      setFeedRotationPaused(false);
+      writeStorageJSON(NEWS_AUTO_ROTATE_KEY, false);
+    }
+  }, [props.rotationActivation]);
   useEffect(function () {
     if (feeds.length > 0 && feedPageIndex >= feeds.length) {
       var correctedIndex = feeds.length - 1;

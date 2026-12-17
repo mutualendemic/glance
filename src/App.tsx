@@ -696,6 +696,12 @@ function DashboardShell(props: DashboardShellProps) {
   var _carouselHoldState = useState<boolean>(false);
   var carouselHold = _carouselHoldState[0];
   var setCarouselHold = _carouselHoldState[1];
+  var _autoRotateOverrideState = useState<boolean | null>(null);
+  var autoRotateOverride = _autoRotateOverrideState[0];
+  var setAutoRotateOverride = _autoRotateOverrideState[1];
+  var _rotationActivationState = useState<number>(0);
+  var rotationActivation = _rotationActivationState[0];
+  var setRotationActivation = _rotationActivationState[1];
 
   var _rotateTargetState = useState<number>(0);
   var rotateTargetMs = _rotateTargetState[0];
@@ -809,6 +815,16 @@ function DashboardShell(props: DashboardShellProps) {
     setPauseBump(function (n) { return n + 1; });
     setIsRotatePaused(nextPaused);
     setRotateTargetMs(0);
+  }
+
+  function activateCarouselRotation() {
+    manualPauseUntilRef.current = 0;
+    setCarouselHold(false);
+    setIsRotatePaused(false);
+    setRotateTargetMs(0);
+    setAutoRotateOverride(true);
+    setRotationActivation(function (n) { return n + 1; });
+    setPauseBump(function (n) { return n + 1; });
   }
 
   // Treat any user interaction on any dashboard (tap, click, swipe, scroll, scrub) as activity (pauses auto-rotate & resets idle timers)
@@ -1066,7 +1082,8 @@ function DashboardShell(props: DashboardShellProps) {
       : 3;
 
   var carouselCfg = data && data.config ? data.config.carousel : null;
-  var autoRotate = carouselCfg ? carouselCfg.autoRotate : true;
+  var configuredAutoRotate = carouselCfg ? carouselCfg.autoRotate : false;
+  var autoRotate = autoRotateOverride === null ? configuredAutoRotate : autoRotateOverride;
   autoRotateRef.current = autoRotate;
   var rotateIntervalSec =
     carouselCfg && carouselCfg.intervalSeconds >= 5
@@ -1663,6 +1680,7 @@ function DashboardShell(props: DashboardShellProps) {
         <section class="carousel-slide" aria-hidden={activeSlide !== 1} style={{ order: sectionOrder.indexOf(1) }}>
           <StocksDashboard
             isActive={activeSlide === 1 && !ambientVisible}
+            rotationActivation={rotationActivation}
             slideShowActive={autoRotate && !isRotatePaused && !carouselHold}
             preload={preloadReady && !ambientVisible}
             timeFormat={timeFormat}
@@ -1744,7 +1762,8 @@ function DashboardShell(props: DashboardShellProps) {
             nowMs={nowMs}
             isRefreshing={isRefreshing}
             isAnonymous={props.isAnonymous}
-            rotationPaused={isRotatePaused || carouselHold}
+            rotationActivation={rotationActivation}
+            rotationPaused={!autoRotate || isRotatePaused || carouselHold}
             onRefresh={handleRefresh}
             onUnauthorized={props.onUnauthorized}
           />
@@ -1755,7 +1774,7 @@ function DashboardShell(props: DashboardShellProps) {
         <section class="carousel-slide" aria-hidden={activeSlide !== PHOTOS_SLIDE} style={{ order: sectionOrder.indexOf(PHOTOS_SLIDE) }}>
           <PhotosDashboard
             isActive={activeSlide === PHOTOS_SLIDE && !ambientVisible}
-            paused={isRotatePaused || carouselHold}
+            paused={!autoRotate || isRotatePaused || carouselHold}
             preload={preloadReady && !ambientVisible}
             slideIntervalSeconds={photoSlideIntervalSec}
             holidayThemes={
@@ -1778,8 +1797,9 @@ function DashboardShell(props: DashboardShellProps) {
         <section class="carousel-slide" aria-hidden={activeSlide !== STREAMS_SLIDE} style={{ order: sectionOrder.indexOf(STREAMS_SLIDE) }}>
           <LiveStreamsDashboard
             isActive={activeSlide === STREAMS_SLIDE && !ambientVisible}
+            rotationActivation={rotationActivation}
             slideIntervalSeconds={streamsSlideSeconds}
-            rotationPaused={isRotatePaused || carouselHold}
+            rotationPaused={!autoRotate || isRotatePaused || carouselHold}
             onUnauthorized={props.onUnauthorized}
           />
         </section>
@@ -2142,18 +2162,33 @@ function DashboardShell(props: DashboardShellProps) {
             </button>
           </>
         ) : null}
-        {autoRotate ? (
         <>
           <div class="rail-separator" style={{ order: 102 }} aria-hidden="true" />
-          <RotateCountdown
-            targetMs={rotateTargetMs}
-            visible={!ambientVisible}
-            paused={isRotatePaused}
-            photos={activeSlide === PHOTOS_SLIDE}
-            onToggle={toggleCarouselHold}
-          />
+          {autoRotate ? (
+            <RotateCountdown
+              targetMs={rotateTargetMs}
+              visible={!ambientVisible}
+              paused={isRotatePaused}
+              photos={activeSlide === PHOTOS_SLIDE}
+              onToggle={toggleCarouselHold}
+            />
+          ) : (
+            <button
+              type="button"
+              class="rail-btn rotate-countdown-pill rotate-countdown-paused"
+              style={{ order: 103 }}
+              data-carousel-toggle="true"
+              onClick={activateCarouselRotation}
+              title="Start slide rotation"
+              aria-label="Start slide rotation"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </button>
+          )}
         </>
-        ) : null}
+
         </nav>
 
       </div>

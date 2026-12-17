@@ -27,7 +27,7 @@
     "xtream": false
   },
   "carousel": {
-    "autoRotate": true,
+    "autoRotate": false,
     "intervalSeconds": 30,
     "manualPauseSeconds": 60,
     "schedule": [
