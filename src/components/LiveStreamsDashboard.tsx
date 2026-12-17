@@ -297,9 +297,6 @@ function LiveStreamTile(props: LiveStreamTileProps) {
   var _retryState = useState(0);
   var retryKey = _retryState[0];
   var setRetryKey = _retryState[1];
-  var _pausedState = useState(false);
-  var isPaused = _pausedState[0];
-  var setIsPaused = _pausedState[1];
   var _fullscreenControlsState = useState(false);
   var fullscreenControls = _fullscreenControlsState[0];
   var setFullscreenControls = _fullscreenControlsState[1];
@@ -337,7 +334,6 @@ function LiveStreamTile(props: LiveStreamTileProps) {
 
       function markPlaying() {
         if (!alive) return;
-        setIsPaused(false);
         // DASH can report playback before any frame decodes, so only real
         // picture dimensions stop the fail-fast watchdog.
         if (mediaElement.videoWidth > 0) {
@@ -354,7 +350,6 @@ function LiveStreamTile(props: LiveStreamTileProps) {
       }
       function markPaused() {
         if (!alive || mediaElement.videoWidth <= 0) return;
-        setIsPaused(true);
         setStatus('Paused');
       }
       function syncFullscreenControls() {
@@ -556,21 +551,6 @@ function LiveStreamTile(props: LiveStreamTileProps) {
     }
   }
 
-  function togglePlayback(event: Event) {
-    event.stopPropagation();
-    var video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      video.play().catch(function () {
-        setStatus('Tap to resume');
-      });
-    } else {
-      video.pause();
-      setIsPaused(true);
-      setStatus('Paused');
-    }
-  }
-
   return (
     <article class={'live-stream-tile live-stream-tile-' + String(props.pageSize)}>
       <div class="live-stream-video-wrap" onClick={playFromTap}>
@@ -585,8 +565,8 @@ function LiveStreamTile(props: LiveStreamTileProps) {
           preload="auto"
           aria-label={props.stream.name}
         />
-        {(
-          <div class={status.indexOf('LIVE') === 0 ? 'live-stream-status-overlay live-stream-status-live' : props.stream.format === 'drm' ? 'live-stream-status-overlay live-stream-status-drm' : 'live-stream-status-overlay'}>
+        {status.indexOf('LIVE') !== 0 ? (
+          <div class={props.stream.format === 'drm' ? 'live-stream-status-overlay live-stream-status-drm' : 'live-stream-status-overlay'}>
             <span class={status.indexOf('Unavailable') === 0 ? 'live-stream-status-error' : ''}>
               {status}
             </span>
@@ -625,26 +605,13 @@ function LiveStreamTile(props: LiveStreamTileProps) {
               </a>
             ) : null}
           </div>
-        )}
+        ) : null}
         <div class="live-stream-name-overlay">
           {props.stream.logo ? (
             <img class="live-stream-logo" src={props.stream.logo} alt="" loading="lazy" />
           ) : null}
           <span>{props.stream.name}</span>
         </div>
-        {props.stream.format !== 'drm' || Boolean(props.stream.clearKeys) ? <button
-          type="button"
-          class={isPaused ? 'live-stream-playback live-stream-playback-paused' : 'live-stream-playback'}
-          onClick={togglePlayback}
-          aria-label={isPaused ? 'Resume stream' : 'Pause stream'}
-          title={isPaused ? 'Resume stream' : 'Pause stream'}
-        >
-          {isPaused ? (
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-          ) : (
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM15 5h4v14h-4z" /></svg>
-          )}
-        </button> : null}
         {props.stream.format !== 'drm' || Boolean(props.stream.clearKeys) ? <button
           type="button"
           class={props.audible ? 'live-stream-sound live-stream-sound-on' : 'live-stream-sound'}
