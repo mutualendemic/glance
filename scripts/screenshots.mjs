@@ -535,6 +535,11 @@ async function main() {
       await cdp.send('Runtime.evaluate', {
         expression: `localStorage.setItem('glance:activeSlide:v1', ${JSON.stringify(String(page.slide))})`,
       });
+      if (page.name === 'news') {
+        await cdp.send('Runtime.evaluate', {
+          expression: `localStorage.setItem('glance:news-items-per-grid:v2', '6')`,
+        });
+      }
 
       const sep = page.query ? '&' : '?';
       const targetUrl = `${baseUrl}/${page.query}${sep}_shot=${encodeURIComponent(page.name)}`;
