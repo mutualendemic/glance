@@ -7,7 +7,7 @@ An ambient personal wall dashboard PWA designed for an **iPad mini 2 (iOS 12.5.7
 
 ## Screenshots
 
-Captured at the iPad mini 2's 1024×768 landscape resolution (Retina 2×).
+Try the live [Glance demo](https://glance.flutu.eu) as an anonymous guest to explore the public slides without signing in. Screenshot captures use a 390×844 mobile portrait viewport at Retina 2×; run the command below to refresh the dashboard examples. Stream capture waits up to 90 seconds for a decoded video frame, so it can take longer than the static dashboards.
 
 | Weather | Stocks |
 |---|---|
@@ -200,14 +200,14 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 ## Features
 
 - **Google Sign-In & Per-Account Settings:** OAuth-protected accounts with settings stored by Google subject ID in MongoDB. Cities, stocks, RSS and M3U sources are account-specific; Xtream credentials are encrypted at rest. Direct Xtream playback URLs in authenticated channel responses include that account's provider credentials so media can flow browser-to-provider. Legacy PIN mode remains available for single-device installs.
-- **Vertical Auto-Rotating Carousel (Weather ↕ Stocks ↕ Calendar ↕ World ↕ Headlines ↕ Photos ↕ Live Streams ↕ Xtream):** Cycles via `carousel.schedule` or `carousel.intervalSeconds` (15s). Live-stream pages run for 180s by default; selecting a page in the side rail starts its timer without pausing rotation. Other manual activity pauses rotation for `carousel.manualPauseSeconds` (60s).
+- **Vertical Auto-Rotating Carousel (Weather ↕ Stocks ↕ Calendar ↕ World ↕ Headlines ↕ Photos ↕ Live Streams ↕ Xtream):** Cycles through enabled slides using `carousel.schedule` or the global `carousel.intervalSeconds` fallback (30s by default). Per-slide durations are configurable; selecting a page in the side rail starts its timer without pausing rotation. Other manual activity pauses rotation for `carousel.manualPauseSeconds` (60s).
 - **Weather Dashboard (Slide 1):** Solar-elevation atmospheric sky canvas + vector SVG Moon phase, adaptive Day/Twilight/Night themes, 24-hour scrollable ribbon, 5-day forecast with Low→High range bars, US AQI / UV / Sunrise-Sunset, and tappable multi-city cards.
 - **Stocks Dashboard (Slide 2):** Selected symbol hero with interactive scrubbable SVG area chart across 9 timeframes (`1D`–`ALL`), `$`/`%`/Market Cap card metric switcher, 20-card 4×5 watchlist grid, and smart market-hours polling (2m open / 15m closed).
 - **Calendar Dashboard (Slide 3):** Swipeable Monday–Sunday month grid with selectable country public holidays (Portugal selected by default), month/year navigation, next-trip or holiday countdown, scrollable day agenda with `"NOW"` badges, and private `.ics` sync. Choose one or more holiday countries in Dashboard settings.
 - **World Dashboard (Slide 4):** Equirectangular day/night map centered on Home with tappable **Sun** (subsolar coords, declination, Home sunrise–sunset), **Moon** (phase, illumination, sublunar coords, lunar day, tide regime), **Aurora ovals** (NOAA SWPC Kp-scaled width & color depth), **ISS** live orbit & footprint, **USGS M4.5+ earthquakes**, **active tropical cyclones** (NHC + GDACS), and city-derived **FX currency cards** (or custom `world.fxPairs`).
 - **Headlines Dashboard (Slide 5):** Up to 4 RSS/Atom feeds in equal columns; tap any item for a summary, QR code to open on your phone, and optional Gemini AI TL;DR.
 - **Photos Frame (Slide 6):** Full-bleed aspect-ratio-aware smart collages from Google Photos shared albums with EXIF date/location overlay, seasonal US & Chinese holiday ornaments, and tap/swipe navigation.
-- **Live Streams (Slide 7):** Responsive HLS/DASH matrix from the selected per-account M3U playlist (new accounts start with the public M3UPT playlist). Swipe between channel groups; autoplay is muted, with a pause control and one-stream-at-a-time audio.
+- **Live Streams (Slide 7):** Responsive HLS/DASH matrix from the selected per-account M3U playlist (new accounts start with the public M3UPT playlist). Sources are checked and unavailable channels are filtered; swipe between channel groups. Playback is muted by default with a pause control and one-stream-at-a-time audio. Anonymous guest access uses the public demo playlist when enabled by the deployment.
 - **Xtream Live TV & EPG (Slide 8):** Each Google account can add and select its own Xtream providers in Dashboard settings. Credentials are encrypted in MongoDB; authenticated channel responses include direct provider playback URLs, so the selected account's credentials are available to its browser and provider requests go directly from the browser to the provider. Providers must allow browser playback (including CORS for HLS). Selecting a category loads EPG for its channels (three requests at a time), shows current programmes, and caches guide data per provider in browser storage. Legacy PIN/local installs may continue to use server-wide `XTREAM_*` environment variables.
 - **Night Ambient Mode:** During `nightMode` hours (11 PM–7 AM default), shows a dimmed analog clock with ticking second hand, date, Home weather, and sunrise countdown with subtle anti-burn-in pixel drift; pauses background timers and canvas animation until tapped.
 - **24/7 iPad mini 2 (iOS 12) Stability:** Preact + Vite classic ES5 Safari 12 bundle (~127 KB gzipped + ~21 KB polyfills, no `<script type="module">` traps), offline `localStorage`/Service Worker resilience, auto-reload on new deployments, and a silent daily 3:30 AM reload.
@@ -237,7 +237,7 @@ Append `?demo=<mode>` to the URL to preview states immediately:
 ```bash
 npm run test:api     # Go unit tests
 npm run build        # TypeScript check + Vite Safari 12 production build
-npm run screenshots  # Refresh docs/screenshots/*.jpg using local servers + headless Chrome
+npm run screenshots  # Refresh docs/screenshots/*.jpg using local servers + headless Chrome; stream capture waits for a decoded frame
 ```
 
 - For Android/Termux viewport testing and screenshot setup, see [UI and Responsive Testing from Termux](docs/TERMUX_UI_TESTING.md).

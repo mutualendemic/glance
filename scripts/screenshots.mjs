@@ -25,7 +25,8 @@ const DIST_DIR = path.join(REPO_ROOT, 'dist');
 const OUT_DIR = path.join(REPO_ROOT, 'docs', 'screenshots');
 const CONFIG_PATH = path.join(REPO_ROOT, 'config', 'dashboard.config.json');
 
-const VIEWPORT = { width: 1024, height: 768, deviceScaleFactor: 2 };
+// Mobile portrait reference size (CSS pixels), captured at Retina 2x.
+const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2 };
 const JPEG_QUALITY = 90;
 
 const DEFAULT_NEWS_FEEDS = JSON.stringify([
@@ -111,6 +112,19 @@ const PAGES = [
       return imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0);
     })()`,
     settleMs: 1200,
+  },
+  {
+    name: 'streams',
+    slide: 6,
+    query: '',
+    // Stream manifests and the first decoded frame can be slow, especially on
+    // a cold run. Wait for actual video data instead of capturing loading tiles.
+    readyExpr: `(() => {
+      const videos = Array.from(document.querySelectorAll('.live-stream-video'));
+      return videos.length > 0 && videos.some((video) => video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0);
+    })()`,
+    settleMs: 1800,
+    timeoutMs: 90000,
   },
   {
     name: 'ambient',
@@ -270,7 +284,7 @@ function parseArgs(argv) {
       skipBuild = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: node scripts/screenshots.mjs [--skip-build] [weather stocks calendar world news photos ambient]'
+        'Usage: node scripts/screenshots.mjs [--skip-build] [weather stocks calendar world news photos streams ambient]'
       );
       process.exit(0);
     } else if (arg.startsWith('-')) {
@@ -507,7 +521,7 @@ async function main() {
       width: VIEWPORT.width,
       height: VIEWPORT.height,
       deviceScaleFactor: VIEWPORT.deviceScaleFactor,
-      mobile: false,
+      mobile: true,
     });
 
     // Prime origin on a lightweight blank page so localStorage can select each slide before navigation.
@@ -528,7 +542,7 @@ async function main() {
       await cdp.send('Page.navigate', { url: targetUrl });
       await loaded;
 
-      const ready = await waitForPageReady(cdp, page.readyExpr, 25000);
+      const ready = await waitForPageReady(cdp, page.readyExpr, page.timeoutMs || 25000);
       if (!ready) {
         console.warn(`Warning: "${page.name}" timed out waiting for ready state; capturing anyway.`);
       }
