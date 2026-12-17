@@ -399,9 +399,9 @@
 }
 
 .news-item-title {
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.32;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.28;
   color: var(--text-primary);
   overflow: visible;
   overflow-wrap: anywhere;
@@ -413,14 +413,14 @@
 }
 
 .news-item-zh .news-item-title {
-  font-size: 19.5px;
+  font-size: 22.5px;
   letter-spacing: 0.01em;
 }
 
 .news-item-summary {
   margin-top: 4px;
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 16px;
+  line-height: 1.38;
   color: var(--text-secondary);
 }
 
@@ -437,7 +437,7 @@
   flex-direction: row;
   align-items: center;
   margin-top: 3px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -560,14 +560,14 @@
   overflow-wrap: anywhere;
   white-space: normal;
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 600;
   line-height: 1.3;
 }
 
 .news-featured-meta {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* QR popover */
@@ -606,7 +606,7 @@
 }
 
 .news-popover-source {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -615,8 +615,8 @@
 }
 
 .news-popover-title {
-  font-size: 22px;
-  font-weight: 500;
+  font-size: 24px;
+  font-weight: 600;
   line-height: 1.3;
   color: var(--text-primary);
   display: block;
@@ -635,7 +635,7 @@
 
 .news-popover-body {
   margin-top: 10px;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.5;
   color: var(--text-secondary);
   display: -webkit-box;
