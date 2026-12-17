@@ -2,23 +2,8 @@ import { render } from 'preact';
 import { App } from './App';
 import './styles/global.css';
 
-// Installed/PWA Chrome can enforce landscape through the manifest. Also request
-// the same lock when supported (Android), including after the first user gesture.
-function requestLandscapeLock(): void {
-  if (typeof window === 'undefined' || typeof screen === 'undefined') return;
-  var orientation = (screen as unknown as {
-    orientation?: { lock?: (type: 'landscape' | 'landscape-primary' | 'landscape-secondary') => Promise<void> };
-  }).orientation;
-  if (!orientation || typeof orientation.lock !== 'function') return;
-
-  var lock = orientation.lock;
-  lock.call(orientation, 'landscape-primary').catch(function () {
-    return lock.call(orientation, 'landscape');
-  }).catch(function () {});
-}
-
-requestLandscapeLock();
-window.addEventListener('pointerdown', requestLandscapeLock, { once: true });
+// Do not lock the device orientation. The responsive layout adapts to whichever
+// orientation and viewport size the device currently provides.
 
 var root = document.getElementById('app');
 if (root) {
