@@ -146,6 +146,9 @@ type yfChartMeta struct {
 	MarketState          string  `json:"marketState"`
 	RegularMarketTime    int64   `json:"regularMarketTime"`
 	RegularMarketPrice   float64 `json:"regularMarketPrice"`
+	FullDayPrice         float64 `json:"fulldayPrice"`
+	FullDayChange        float64 `json:"fulldayChange"`
+	FullDayChangePercent float64 `json:"fulldayChangePercent"`
 	ChartPreviousClose   float64 `json:"chartPreviousClose"`
 	PreviousClose        float64 `json:"previousClose"`
 	RegularMarketHigh    float64 `json:"regularMarketDayHigh"`
@@ -1028,6 +1031,22 @@ func buildStockHero(cfg config.StockSymbolConfig, normRange string, res *yfChart
 		extendedChangePct float64
 		minRangeTs        int64
 	)
+
+	// Yahoo's full-day quote can include a live extended-hours price that is not
+	// present in regularMarketPrice. Use it as the current 1D value outside the
+	// regular session; the percentage is the extended-hours move from the close.
+	if normRange == "1d" && strings.ToUpper(marketState) != "REGULAR" && res.Meta.FullDayPrice > 0 {
+		extendedLabel = "After Hours"
+		extendedPrice = res.Meta.FullDayPrice
+		extendedChange = res.Meta.FullDayChange
+		if extendedChange == 0 && price > 0 {
+			extendedChange = extendedPrice - price
+		}
+		extendedChangePct = res.Meta.FullDayChangePercent
+		if extendedChangePct == 0 && price > 0 {
+			extendedChangePct = (extendedChange / price) * 100
+		}
+	}
 
 	// On 1D hero chart:
 	// - During PRE-market or the first 3 hours of Regular trading (before 9:30 AM PT / 12:30 PM ET),

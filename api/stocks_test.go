@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"glance/config"
 )
 
 func TestToYahooSymbolConvertsFrankfurtPrefix(t *testing.T) {
@@ -19,6 +21,21 @@ func TestToYahooSymbolConvertsFrankfurtPrefix(t *testing.T) {
 	}
 	if got := toYahooSymbol("aapl"); got != "aapl" {
 		t.Fatalf("toYahooSymbol(aapl) = %q, want unchanged symbol", got)
+	}
+}
+
+func TestBuildStockHeroUsesYahooFullDayQuoteAfterHours(t *testing.T) {
+	result := &yfChartResult{}
+	result.Meta.MarketState = "POST"
+	result.Meta.RegularMarketPrice = 100
+	result.Meta.PreviousClose = 98
+	result.Meta.FullDayPrice = 102
+	result.Meta.FullDayChange = 2
+	result.Meta.FullDayChangePercent = 2
+
+	hero := buildStockHero(config.StockSymbolConfig{Symbol: "ANT", Label: "ANT", Format: "currency"}, "1d", result)
+	if hero.ExtendedLabel != "After Hours" || hero.ExtendedPrice != 102 || hero.ExtendedChange != 2 || hero.ExtendedChangePct != 2 {
+		t.Fatalf("expected the extended-hours quote to populate the current 1D display, got %+v", hero)
 	}
 }
 
