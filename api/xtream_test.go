@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestXtreamDeriveStreamBaseFromProviderServerInfo(t *testing.T) {
@@ -94,11 +95,20 @@ func TestXtreamHandlerServesNormalizedCategoriesChannelsAndEPG(t *testing.T) {
 	t.Setenv("XTREAM_USERNAME", "private-user")
 	t.Setenv("XTREAM_PASSWORD", "private-pass")
 	t.Setenv("XTREAM_STREAM_FORMAT", "m3u8")
+	originalStreamClient := xtreamStreamClient
+	xtreamStreamClient = &http.Client{Timeout: time.Second}
+	defer func() { xtreamStreamClient = originalStreamClient }()
 	var mediaRequests atomic.Int32
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/live/") {
 			mediaRequests.Add(1)
-			http.Error(w, "media must not pass through the server", http.StatusInternalServerError)
+			if strings.HasSuffix(r.URL.Path, ".m3u8") {
+				w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+				_, _ = w.Write([]byte("#EXTM3U\n#EXTINF:4,\nsegment.ts\n"))
+				return
+			}
+			w.Header().Set("Content-Type", "video/mp2t")
+			_, _ = w.Write([]byte("test-ts-segment"))
 			return
 		}
 		if r.URL.Path != "/player_api.php" || r.URL.Query().Get("username") != "private-user" || r.URL.Query().Get("password") != "private-pass" {
@@ -144,20 +154,35 @@ func TestXtreamHandlerServesNormalizedCategoriesChannelsAndEPG(t *testing.T) {
 	if channels.Code != http.StatusOK || json.Unmarshal(channels.Body.Bytes(), &channelRows) != nil || len(channelRows) != 1 {
 		t.Fatalf("unexpected channels response: %d %s", channels.Code, channels.Body.String())
 	}
-	expectedDirectURL := provider.URL + "/live/private-user/private-pass/123.m3u8"
-	if channelRows[0].StreamID != "123" || channelRows[0].StreamURL != expectedDirectURL {
-		t.Fatalf("unexpected direct channel URL: %+v", channelRows[0])
+	expectedProxyURL := "/api/xtream?action=stream&stream_id=123"
+	if channelRows[0].StreamID != "123" || channelRows[0].StreamURL != expectedProxyURL {
+		t.Fatalf("unexpected proxied channel URL: %+v", channelRows[0])
 	}
-	if !strings.Contains(channels.Body.String(), "private-pass") {
-		t.Fatal("direct playback URL should include the selected account's provider credentials")
+	if strings.Contains(channels.Body.String(), "private-pass") {
+		t.Fatal("proxied channel URL should not expose provider credentials")
 	}
 	if mediaRequests.Load() != 0 {
-		t.Fatalf("provider media requests must not pass through the server, got %d", mediaRequests.Load())
+		t.Fatalf("provider media should not be fetched until playback starts, got %d", mediaRequests.Load())
 	}
 
 	stream := call("action=stream&stream_id=123")
-	if stream.Code != http.StatusBadRequest || strings.Contains(stream.Body.String(), "#EXTM3U") {
-		t.Fatalf("server stream relay should be disabled: %d %s", stream.Code, stream.Body.String())
+	if stream.Code != http.StatusOK || !strings.Contains(stream.Body.String(), "resource=") || strings.Contains(stream.Body.String(), "segment.ts") {
+		t.Fatalf("expected an HLS playlist with rewritten segment URL, got %d %s", stream.Code, stream.Body.String())
+	}
+	var segmentURL string
+	for _, line := range strings.Split(stream.Body.String(), "\n") {
+		if strings.Contains(line, "action=stream") {
+			segmentURL = line
+			break
+		}
+	}
+	parsedSegmentURL, err := url.Parse(segmentURL)
+	if err != nil || segmentURL == "" {
+		t.Fatalf("invalid rewritten segment URL %q: %v", segmentURL, err)
+	}
+	segment := call("action=stream&resource=" + url.QueryEscape(parsedSegmentURL.Query().Get("resource")))
+	if segment.Code != http.StatusOK || segment.Body.String() != "test-ts-segment" || mediaRequests.Load() != 2 {
+		t.Fatalf("proxied segment failed: status=%d body=%q upstreamRequests=%d", segment.Code, segment.Body.String(), mediaRequests.Load())
 	}
 
 	epg := call("action=epg&stream_id=123")

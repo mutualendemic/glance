@@ -3,11 +3,15 @@ package handler
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -29,8 +33,13 @@ const xtreamMaxAPIBytes = 8 << 20
 var (
 	xtreamIDRe            = regexp.MustCompile(`^[0-9]+$`)
 	xtreamAPIClient       = &http.Client{Timeout: 15 * time.Second}
+	xtreamStreamClient    = publicSourceHTTPClient(55 * time.Second)
 	xtreamStreamBaseMu    sync.Mutex
 	xtreamStreamBaseCache = map[string]xtreamStreamBaseEntry{}
+	xtreamProxyKeyOnce    sync.Once
+	xtreamProxySecretKey  []byte
+	xtreamProxyKeyErr     error
+	xtreamURIAttributeRE  = regexp.MustCompile(`URI="([^"]+)"`)
 )
 
 type xtreamStreamBaseEntry struct {
@@ -73,7 +82,7 @@ type XtreamProgram struct {
 	StopTimestamp  string `json:"stopTimestamp,omitempty"`
 }
 
-// XtreamHandler serves authenticated provider metadata and returns direct media URLs to the account owner.
+// XtreamHandler serves authenticated provider metadata and proxies HLS media through the same origin.
 func XtreamHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 		auth.WriteJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -194,9 +203,245 @@ func XtreamHandler(w http.ResponseWriter, r *http.Request) {
 		xtreamServeChannels(w, r, cfg)
 	case "epg":
 		xtreamServeEPG(w, r, cfg)
+	case "stream":
+		xtreamServeStream(w, r, cfg)
 	default:
 		auth.WriteJSONError(w, http.StatusBadRequest, "unknown Xtream action")
 	}
+}
+
+type xtreamProxyResource struct {
+	SourceID  string `json:"sourceId"`
+	AccountID string `json:"accountId,omitempty"`
+	URL       string `json:"url"`
+}
+
+func xtreamAccountID(r *http.Request) string {
+	user, ok := auth.GoogleSession(r)
+	if !ok {
+		return ""
+	}
+	return user.ID
+}
+
+func xtreamProxyStreamURL(sourceID, streamID string) string {
+	query := url.Values{"action": {"stream"}, "stream_id": {streamID}}
+	if sourceID != "" {
+		query.Set("source_id", sourceID)
+	}
+	return "/api/xtream?" + query.Encode()
+}
+
+func xtreamProxyKey() ([]byte, error) {
+	xtreamProxyKeyOnce.Do(func() {
+		secret := strings.TrimSpace(os.Getenv("GLANCE_SESSION_SECRET"))
+		if secret == "" {
+			secret = strings.TrimSpace(os.Getenv("CONFIG_ENCRYPTION_KEY"))
+		}
+		if secret == "" {
+			if strings.TrimSpace(os.Getenv("VERCEL")) != "" {
+				xtreamProxyKeyErr = fmt.Errorf("GLANCE_SESSION_SECRET is required for Xtream stream proxy tokens")
+				return
+			}
+			// Local dev only: use a per-process key. Vercel has a stable configured secret.
+			key := make([]byte, 32)
+			if _, err := rand.Read(key); err != nil {
+				xtreamProxyKeyErr = err
+				return
+			}
+			xtreamProxySecretKey = key
+			return
+		}
+		derived := sha256.Sum256([]byte("glance-xtream-proxy-v1\x00" + secret))
+		xtreamProxySecretKey = derived[:]
+	})
+	return xtreamProxySecretKey, xtreamProxyKeyErr
+}
+
+func sealXtreamProxyResource(resource xtreamProxyResource) (string, error) {
+	key, err := xtreamProxyKey()
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	plain, err := json.Marshal(resource)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	sealed := gcm.Seal(nonce, nonce, plain, []byte("glance-xtream-proxy-v1"))
+	return base64.RawURLEncoding.EncodeToString(sealed), nil
+}
+
+func openXtreamProxyResource(token string) (xtreamProxyResource, error) {
+	key, err := xtreamProxyKey()
+	if err != nil {
+		return xtreamProxyResource{}, err
+	}
+	sealed, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return xtreamProxyResource{}, fmt.Errorf("invalid stream resource")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return xtreamProxyResource{}, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return xtreamProxyResource{}, err
+	}
+	if len(sealed) < gcm.NonceSize() {
+		return xtreamProxyResource{}, fmt.Errorf("invalid stream resource")
+	}
+	plain, err := gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], []byte("glance-xtream-proxy-v1"))
+	if err != nil {
+		return xtreamProxyResource{}, fmt.Errorf("invalid stream resource")
+	}
+	var resource xtreamProxyResource
+	if err := json.Unmarshal(plain, &resource); err != nil {
+		return xtreamProxyResource{}, fmt.Errorf("invalid stream resource")
+	}
+	return resource, nil
+}
+
+func xtreamProxyResourceURL(sourceID, accountID string, target *url.URL) (string, error) {
+	token, err := sealXtreamProxyResource(xtreamProxyResource{SourceID: sourceID, AccountID: accountID, URL: target.String()})
+	if err != nil {
+		return "", err
+	}
+	query := url.Values{"action": {"stream"}, "resource": {token}}
+	if sourceID != "" {
+		query.Set("source_id", sourceID)
+	}
+	return "/api/xtream?" + query.Encode(), nil
+}
+
+func xtreamServeStream(w http.ResponseWriter, r *http.Request, cfg xtreamConfig) {
+	accountID := xtreamAccountID(r)
+	var target *url.URL
+	if token := strings.TrimSpace(r.URL.Query().Get("resource")); token != "" {
+		resource, err := openXtreamProxyResource(token)
+		if err != nil || resource.SourceID != cfg.sourceID || resource.AccountID != accountID {
+			auth.WriteJSONError(w, http.StatusBadRequest, "invalid stream resource")
+			return
+		}
+		target, err = url.Parse(resource.URL)
+		if err != nil || target.Hostname() == "" || target.User != nil || (target.Scheme != "http" && target.Scheme != "https") {
+			auth.WriteJSONError(w, http.StatusBadRequest, "invalid stream resource")
+			return
+		}
+	} else {
+		if cfg.streamFormat != "m3u8" {
+			auth.WriteJSONError(w, http.StatusNotImplemented, "Vercel Xtream proxy requires HLS (m3u8) streams")
+			return
+		}
+		streamID := strings.TrimSpace(r.URL.Query().Get("stream_id"))
+		if !xtreamIDRe.MatchString(streamID) {
+			auth.WriteJSONError(w, http.StatusBadRequest, "invalid stream id")
+			return
+		}
+		target = xtreamStreamURLAtBase(cfg, xtreamResolveStreamBase(cfg), streamID)
+	}
+
+	request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target.String(), nil)
+	if err != nil {
+		auth.WriteJSONError(w, http.StatusBadGateway, "unable to request stream")
+		return
+	}
+	request.Header.Set("User-Agent", "Mozilla/5.0")
+	request.Header.Set("Accept", "*/*")
+	for _, header := range []string{"Range", "If-Range"} {
+		if value := r.Header.Get(header); value != "" {
+			request.Header.Set(header, value)
+		}
+	}
+	response, err := xtreamStreamClient.Do(request)
+	if err != nil {
+		log.Printf("[xtream/stream] upstream fetch failed: %v", err)
+		auth.WriteJSONError(w, http.StatusBadGateway, "unable to fetch Xtream stream")
+		return
+	}
+	defer response.Body.Close()
+	w.Header().Set("Cache-Control", "private, no-store")
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		w.WriteHeader(response.StatusCode)
+		return
+	}
+
+	contentType := strings.ToLower(response.Header.Get("Content-Type"))
+	if path.Ext(strings.ToLower(response.Request.URL.Path)) == ".m3u8" || strings.Contains(contentType, "mpegurl") {
+		body, err := io.ReadAll(io.LimitReader(response.Body, xtreamMaxAPIBytes+1))
+		if err != nil || len(body) > xtreamMaxAPIBytes {
+			auth.WriteJSONError(w, http.StatusBadGateway, "Xtream playlist is too large")
+			return
+		}
+		rewritten, err := rewriteXtreamPlaylist(string(body), response.Request.URL, cfg.sourceID, accountID)
+		if err != nil {
+			log.Printf("[xtream/stream] playlist rewrite failed: %v", err)
+			auth.WriteJSONError(w, http.StatusBadGateway, "unable to prepare Xtream playlist")
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		_, _ = io.WriteString(w, rewritten)
+		return
+	}
+
+	for _, header := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"} {
+		if value := response.Header.Get(header); value != "" {
+			w.Header().Set(header, value)
+		}
+	}
+	w.WriteHeader(response.StatusCode)
+	if _, err := io.Copy(w, response.Body); err != nil {
+		log.Printf("[xtream/stream] client stream ended: %v", err)
+	}
+}
+
+func rewriteXtreamPlaylist(manifest string, base *url.URL, sourceID, accountID string) (string, error) {
+	lines := strings.Split(manifest, "\n")
+	rewriteURI := func(raw string) (string, error) {
+		target, err := base.Parse(strings.TrimSpace(raw))
+		if err != nil || target.Hostname() == "" || (target.Scheme != "http" && target.Scheme != "https") || target.User != nil {
+			return "", fmt.Errorf("invalid playlist URI")
+		}
+		return xtreamProxyResourceURL(sourceID, accountID, target)
+	}
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			matches := xtreamURIAttributeRE.FindAllStringSubmatch(line, -1)
+			for _, match := range matches {
+				proxyURL, err := rewriteURI(match[1])
+				if err != nil {
+					return "", err
+				}
+				line = strings.Replace(line, match[1], proxyURL, 1)
+			}
+			lines[i] = line
+			continue
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		proxyURL, err := rewriteURI(trimmed)
+		if err != nil {
+			return "", err
+		}
+		prefix := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		suffix := line[len(strings.TrimRight(line, " \t\r")):]
+		lines[i] = prefix + proxyURL + suffix
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 func loadXtreamConfig() (xtreamConfig, bool) {
@@ -335,7 +580,6 @@ func xtreamServeChannels(w http.ResponseWriter, r *http.Request, cfg xtreamConfi
 		return
 	}
 	channels := make([]XtreamChannel, 0, len(rows))
-	streamBase := xtreamResolveStreamBase(cfg)
 	for _, row := range rows {
 		id := xtreamField(row, "stream_id", "streamId")
 		if !xtreamIDRe.MatchString(id) {
@@ -345,7 +589,7 @@ func xtreamServeChannels(w http.ResponseWriter, r *http.Request, cfg xtreamConfi
 		if name == "" {
 			name = "Channel " + id
 		}
-		streamURL := xtreamStreamURLAtBase(cfg, streamBase, id).String()
+		streamURL := xtreamProxyStreamURL(cfg.sourceID, id)
 		channels = append(channels, XtreamChannel{
 			StreamID:     id,
 			Name:         name,
