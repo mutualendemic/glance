@@ -24,6 +24,14 @@ func TestToYahooSymbolConvertsFrankfurtPrefix(t *testing.T) {
 	}
 }
 
+func TestApplyQuoteMetaToQuoteUsesExtendedSessionMove(t *testing.T) {
+	quote := StockQuote{Symbol: "ANT", Price: 100, Change: -1, ChangePct: -1}
+	applyQuoteMetaToQuote(&quote, yfQuoteMetaItem{MarketState: "POST", PostMarketPrice: 102, PostMarketChange: 2, PostMarketChangePercent: 2})
+	if quote.ExtendedLabel != "After Hours" || quote.ExtendedPrice != 102 || quote.ExtendedChangePct != 2 {
+		t.Fatalf("expected quote to retain its after-hours move, got %+v", quote)
+	}
+}
+
 func TestBuildStockHeroUsesYahooFullDayQuoteAfterHours(t *testing.T) {
 	result := &yfChartResult{}
 	result.Meta.MarketState = "POST"

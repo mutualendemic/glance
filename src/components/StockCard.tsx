@@ -71,8 +71,12 @@ export class StockCard extends Component<StockCardProps> {
     var self = this;
     var props = this.props;
     var q = props.quote;
-    var isPositive = q.change >= 0;
-    var bigMover = !q.unavailable && isBigMover(q.changePct, props.range);
+    var showExtendedAsCurrent = props.range === '1d' && !q.unavailable && (q.extendedPrice || 0) > 0 && Boolean(q.extendedLabel);
+    var displayPrice = showExtendedAsCurrent ? (q.extendedPrice as number) : q.price;
+    var displayChange = showExtendedAsCurrent && q.extendedChange !== undefined ? q.extendedChange : q.change;
+    var displayChangePct = showExtendedAsCurrent && q.extendedChangePct !== undefined ? q.extendedChangePct : q.changePct;
+    var isPositive = displayChange >= 0;
+    var bigMover = !q.unavailable && isBigMover(displayChangePct, props.range);
 
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -122,8 +126,9 @@ export class StockCard extends Component<StockCardProps> {
                 }
               >
                 {props.metric === 'abs'
-                  ? formatStockDelta(q.change, q.format, q.currency)
-                  : formatStockPct(q.changePct)}
+                  ? formatStockDelta(displayChange, q.format, q.currency)
+                  : formatStockPct(displayChangePct)}
+                {showExtendedAsCurrent ? <small>{q.extendedLabel === 'Pre-Market' ? 'PRE' : 'AH'}</small> : null}
               </span>
             )
           ) : null}
@@ -133,7 +138,7 @@ export class StockCard extends Component<StockCardProps> {
 
         <div class="stock-card-bottom">
           <span class="stock-card-price">
-            {q.unavailable ? '—' : formatStockValue(q.price, q.format, q.currency)}
+            {q.unavailable ? '—' : formatStockValue(displayPrice, q.format, q.currency)}
           </span>
           {!q.unavailable ? (
             <MiniSparkline values={q.sparkline} isPositive={isPositive} />

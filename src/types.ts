@@ -190,6 +190,10 @@ export interface StockQuote {
   price: number;
   change: number;
   changePct: number;
+  extendedLabel?: string;
+  extendedPrice?: number;
+  extendedChange?: number;
+  extendedChangePct?: number;
   marketCap?: number;
   sparkline: number[];
   unavailable?: boolean;

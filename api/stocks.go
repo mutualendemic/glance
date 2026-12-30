@@ -59,17 +59,21 @@ type StockPoint struct {
 }
 
 type StockQuote struct {
-	Symbol      string    `json:"symbol"`
-	Label       string    `json:"label"`
-	Name        string    `json:"name"`
-	Format      string    `json:"format"`
-	Currency    string    `json:"currency,omitempty"`
-	Price       float64   `json:"price"`
-	Change      float64   `json:"change"`
-	ChangePct   float64   `json:"changePct"`
-	MarketCap   float64   `json:"marketCap,omitempty"`
-	Sparkline   []float64 `json:"sparkline"`
-	Unavailable bool      `json:"unavailable,omitempty"`
+	Symbol            string    `json:"symbol"`
+	Label             string    `json:"label"`
+	Name              string    `json:"name"`
+	Format            string    `json:"format"`
+	Currency          string    `json:"currency,omitempty"`
+	Price             float64   `json:"price"`
+	Change            float64   `json:"change"`
+	ChangePct         float64   `json:"changePct"`
+	ExtendedLabel     string    `json:"extendedLabel,omitempty"`
+	ExtendedPrice     float64   `json:"extendedPrice,omitempty"`
+	ExtendedChange    float64   `json:"extendedChange,omitempty"`
+	ExtendedChangePct float64   `json:"extendedChangePct,omitempty"`
+	MarketCap         float64   `json:"marketCap,omitempty"`
+	Sparkline         []float64 `json:"sparkline"`
+	Unavailable       bool      `json:"unavailable,omitempty"`
 }
 
 type StockHero struct {
@@ -389,13 +393,22 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 			quotes[heroInWatchlistIdx].Price = hero.Price
 			quotes[heroInWatchlistIdx].Change = hero.Change
 			quotes[heroInWatchlistIdx].ChangePct = hero.ChangePct
+			if hero.ExtendedPrice > 0 && hero.ExtendedLabel != "" {
+				quotes[heroInWatchlistIdx].ExtendedLabel = hero.ExtendedLabel
+				quotes[heroInWatchlistIdx].ExtendedPrice = hero.ExtendedPrice
+				quotes[heroInWatchlistIdx].ExtendedChange = hero.ExtendedChange
+				quotes[heroInWatchlistIdx].ExtendedChangePct = hero.ExtendedChangePct
+			}
 		}
 
 		// Attach cached/fetched market caps & extended hours to quotes and hero
 		if len(quoteMeta) > 0 {
 			for i := range quotes {
-				if meta, ok := quoteMeta[strings.ToUpper(toYahooSymbol(quotes[i].Symbol))]; ok && meta.MarketCap > 0 {
-					quotes[i].MarketCap = meta.MarketCap
+				if meta, ok := quoteMeta[strings.ToUpper(toYahooSymbol(quotes[i].Symbol))]; ok {
+					if meta.MarketCap > 0 {
+						quotes[i].MarketCap = meta.MarketCap
+					}
+					applyQuoteMetaToQuote(&quotes[i], meta)
 				}
 			}
 			if hero != nil {
@@ -1195,6 +1208,30 @@ func buildStockHero(cfg config.StockSymbolConfig, normRange string, res *yfChart
 		RangeHigh:         rangeHigh,
 		RangeLow:          rangeLow,
 		Points:            downsamplePoints(pts, 160),
+	}
+}
+
+func applyQuoteMetaToQuote(quote *StockQuote, meta yfQuoteMetaItem) {
+	if quote == nil {
+		return
+	}
+	state := strings.ToUpper(meta.MarketState)
+	if state == "PRE" && meta.PreMarketPrice > 0 {
+		quote.ExtendedLabel = "Pre-Market"
+		quote.ExtendedPrice = meta.PreMarketPrice
+		quote.ExtendedChange = meta.PreMarketChange
+		quote.ExtendedChangePct = meta.PreMarketChangePercent
+	} else if state != "REGULAR" && meta.PostMarketPrice > 0 {
+		quote.ExtendedLabel = "After Hours"
+		quote.ExtendedPrice = meta.PostMarketPrice
+		quote.ExtendedChange = meta.PostMarketChange
+		quote.ExtendedChangePct = meta.PostMarketChangePercent
+	}
+	if quote.ExtendedPrice > 0 && quote.ExtendedChange == 0 {
+		quote.ExtendedChange = quote.ExtendedPrice - quote.Price
+	}
+	if quote.ExtendedPrice > 0 && quote.ExtendedChangePct == 0 && quote.Price > 0 {
+		quote.ExtendedChangePct = (quote.ExtendedChange / quote.Price) * 100
 	}
 }
 
