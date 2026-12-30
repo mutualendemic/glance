@@ -408,11 +408,21 @@ func xtreamServeStream(w http.ResponseWriter, r *http.Request, cfg xtreamConfig)
 }
 
 func rewriteXtreamPlaylist(manifest string, base *url.URL, sourceID, accountID string) (string, error) {
+	manifest = strings.TrimPrefix(manifest, "\uFEFF")
 	lines := strings.Split(manifest, "\n")
 	rewriteURI := func(raw string) (string, error) {
 		target, err := base.Parse(strings.TrimSpace(raw))
-		if err != nil || target.Hostname() == "" || (target.Scheme != "http" && target.Scheme != "https") || target.User != nil {
-			return "", fmt.Errorf("invalid playlist URI")
+		if err != nil {
+			if parseErr, ok := err.(*url.Error); ok {
+				return "", fmt.Errorf("invalid playlist URI syntax: %v", parseErr.Err)
+			}
+			return "", fmt.Errorf("invalid playlist URI syntax")
+		}
+		if target.User != nil {
+			return "", fmt.Errorf("playlist URI contains user info")
+		}
+		if target.Hostname() == "" || (target.Scheme != "http" && target.Scheme != "https") {
+			return "", fmt.Errorf("unsupported playlist URI scheme %q", target.Scheme)
 		}
 		return xtreamProxyResourceURL(sourceID, accountID, target)
 	}
@@ -422,7 +432,7 @@ func rewriteXtreamPlaylist(manifest string, base *url.URL, sourceID, accountID s
 			for _, match := range matches {
 				proxyURL, err := rewriteURI(match[1])
 				if err != nil {
-					return "", err
+					return "", fmt.Errorf("playlist line %d: %w", i+1, err)
 				}
 				line = strings.Replace(line, match[1], proxyURL, 1)
 			}
@@ -435,7 +445,7 @@ func rewriteXtreamPlaylist(manifest string, base *url.URL, sourceID, accountID s
 		}
 		proxyURL, err := rewriteURI(trimmed)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("playlist line %d: %w", i+1, err)
 		}
 		prefix := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 		suffix := line[len(strings.TrimRight(line, " \t\r")):]
