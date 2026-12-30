@@ -288,7 +288,7 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 		allSyms := make([]string, len(symbols))
 		heroInWatchlistIdx := -1
 		for i, sc := range symbols {
-			allSyms[i] = sc.Symbol
+			allSyms[i] = toYahooSymbol(sc.Symbol)
 			if strings.EqualFold(sc.Symbol, heroCfg.Symbol) {
 				heroInWatchlistIdx = i
 			}
@@ -332,9 +332,9 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 		// Populate quotes from batched spark response; collect any missing symbols for chart fallback
 		var missingIdx []int
 		for i, sc := range symbols {
-			if res, ok := sparkMap[strings.ToUpper(sc.Symbol)]; ok && hasValidPoints(res) {
+			if res, ok := sparkMap[strings.ToUpper(toYahooSymbol(sc.Symbol))]; ok && hasValidPoints(res) {
 				quotes[i] = buildStockQuote(sc, normRange, res)
-				if meta, ok := quoteMeta[strings.ToUpper(sc.Symbol)]; ok && meta.Currency != "" {
+				if meta, ok := quoteMeta[strings.ToUpper(toYahooSymbol(sc.Symbol))]; ok && meta.Currency != "" {
 					quotes[i].Currency = meta.Currency
 				}
 			} else {
@@ -374,7 +374,7 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 
 		// Fallback hero from spark if dedicated chart call failed
 		if hero == nil && heroInWatchlistIdx >= 0 {
-			if res, ok := sparkMap[strings.ToUpper(heroCfg.Symbol)]; ok && res != nil {
+			if res, ok := sparkMap[strings.ToUpper(toYahooSymbol(heroCfg.Symbol))]; ok && res != nil {
 				h := buildStockHero(heroCfg, normRange, res)
 				hero = &h
 				heroErr = nil
@@ -391,12 +391,12 @@ func StocksHandler(w http.ResponseWriter, r *http.Request) {
 		// Attach cached/fetched market caps & extended hours to quotes and hero
 		if len(quoteMeta) > 0 {
 			for i := range quotes {
-				if meta, ok := quoteMeta[strings.ToUpper(quotes[i].Symbol)]; ok && meta.MarketCap > 0 {
+				if meta, ok := quoteMeta[strings.ToUpper(toYahooSymbol(quotes[i].Symbol))]; ok && meta.MarketCap > 0 {
 					quotes[i].MarketCap = meta.MarketCap
 				}
 			}
 			if hero != nil {
-				if meta, ok := quoteMeta[strings.ToUpper(hero.Symbol)]; ok {
+				if meta, ok := quoteMeta[strings.ToUpper(toYahooSymbol(hero.Symbol))]; ok {
 					applyQuoteMetaToHero(hero, meta)
 				}
 			}
@@ -557,8 +557,17 @@ func convertStockHeroToEUR(hero *StockHero, rate float64) {
 	hero.Currency = "EUR"
 }
 
+// toYahooSymbol maps common exchange-prefixed tickers to Yahoo Finance notation.
+// Yahoo uses the .F suffix for Frankfurt listings (for example YSON.F).
+func toYahooSymbol(symbol string) string {
+	if strings.HasPrefix(strings.ToUpper(symbol), "FRA:") {
+		return strings.ToUpper(strings.TrimSpace(symbol[4:])) + ".F"
+	}
+	return symbol
+}
+
 func fetchYahooChart(symbol string, spec yahooRangeSpec, includePrePost bool) (*yfChartResult, error) {
-	escaped := url.PathEscape(symbol)
+	escaped := url.PathEscape(toYahooSymbol(symbol))
 	params := url.Values{}
 	params.Set("range", spec.Range)
 	params.Set("interval", spec.Interval)

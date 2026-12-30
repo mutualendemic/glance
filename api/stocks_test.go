@@ -13,6 +13,15 @@ import (
 	"time"
 )
 
+func TestToYahooSymbolConvertsFrankfurtPrefix(t *testing.T) {
+	if got := toYahooSymbol("FRA:YSON"); got != "YSON.F" {
+		t.Fatalf("toYahooSymbol(FRA:YSON) = %q, want YSON.F", got)
+	}
+	if got := toYahooSymbol("aapl"); got != "aapl" {
+		t.Fatalf("toYahooSymbol(aapl) = %q, want unchanged symbol", got)
+	}
+}
+
 func TestMapStockRange(t *testing.T) {
 	cases := []struct {
 		in           string
