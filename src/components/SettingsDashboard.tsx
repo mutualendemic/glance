@@ -121,7 +121,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
       },
       feeds: (view.feeds || []).map(function (source: any) { return { ...source, url: '' }; }),
       m3uSources: (view.m3uSources || []).map(function (source: any) { return { ...source, url: '' }; }),
-      xtreamSources: (view.xtreamSources || []).map(function (source: any) { return { ...source, baseUrl: '', streamBaseUrl: '', username: '', password: '', categoriesConfigured: source.categoriesConfigured === true, categoryIds: Array.isArray(source.categoryIds) ? source.categoryIds : [] }; }),
+      xtreamSources: (view.xtreamSources || []).map(function (source: any) { return { ...source, baseUrl: source.baseUrl || '', streamBaseUrl: source.streamBaseUrl || '', username: '', password: '', categoriesConfigured: source.categoriesConfigured === true, categoryIds: Array.isArray(source.categoryIds) ? source.categoryIds : [] }; }),
     });
   }
 
@@ -529,8 +529,8 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
               {form.xtreamSources.map(function (source) {
                 return <div class="settings-row settings-xtream-row" key={source.id}>
                   <label>Name<input value={source.name} onInput={function (event) { updateSource('xtreamSources', source.id, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
-                  <label>API base URL<input type="url" value={source.baseUrl} placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'http://provider.example:8080'} onInput={function (event) { updateSource('xtreamSources', source.id, 'baseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
-                  <label>HTTPS stream base<input type="url" value={source.streamBaseUrl} placeholder={source.configured ? 'Optional — leave blank to keep' : 'https://provider.example:8443'} onInput={function (event) { updateSource('xtreamSources', source.id, 'streamBaseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>API base URL<input type="url" value={source.baseUrl} placeholder="http://provider.example:8080" onInput={function (event) { updateSource('xtreamSources', source.id, 'baseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>HTTPS stream base<input type="url" value={source.streamBaseUrl} placeholder="Optional — https://proxy.example:8443" onInput={function (event) { updateSource('xtreamSources', source.id, 'streamBaseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label>Username<input value={source.username} autoComplete="off" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Username'} onInput={function (event) { updateSource('xtreamSources', source.id, 'username', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label>Password<input type="password" value={source.password} autoComplete="new-password" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Password'} onInput={function (event) { updateSource('xtreamSources', source.id, 'password', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (event) { updateSource('xtreamSources', source.id, 'enabled', (event.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>

@@ -175,8 +175,16 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 	if feedURL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password || decoded.Xtream[0].StreamBaseURL != settings.Xtream[0].StreamBaseURL || !reflect.DeepEqual(decoded.CalendarCountries, settings.CalendarCountries) || !reflect.DeepEqual(decoded.SectionOrder, settings.SectionOrder) {
 		t.Fatal("encrypted sources did not round-trip")
 	}
-	if view := View(decoded); view.Xtream[0].Configured != true || !view.Xtream[0].CategoriesConfigured || !reflect.DeepEqual(view.Xtream[0].CategoryIDs, []string{"12", "34"}) {
-		t.Fatal("settings view should preserve category selection without returning credentials")
+	view := View(decoded)
+	if view.Xtream[0].Configured != true || view.Xtream[0].BaseURL != settings.Xtream[0].BaseURL || view.Xtream[0].StreamBaseURL != settings.Xtream[0].StreamBaseURL || !view.Xtream[0].CategoriesConfigured || !reflect.DeepEqual(view.Xtream[0].CategoryIDs, []string{"12", "34"}) {
+		t.Fatal("settings view should expose Xtream URLs and preserve category selection")
+	}
+	viewJSON, err := json.Marshal(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(viewJSON), settings.Xtream[0].Username) || strings.Contains(string(viewJSON), settings.Xtream[0].Password) {
+		t.Fatal("settings view must not return Xtream credentials")
 	}
 }
 

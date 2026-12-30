@@ -102,7 +102,7 @@ func XtreamHandler(w http.ResponseWriter, r *http.Request) {
 		selectedID := strings.TrimSpace(r.URL.Query().Get("source_id"))
 		for _, source := range settings.Xtream {
 			isConfigured := source.BaseURL != "" && source.Username != "" && source.Password != ""
-			userSources = append(userSources, userdata.XtreamSourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: isConfigured, CategoriesConfigured: source.CategoriesConfigured, CategoryIDs: append([]string(nil), source.CategoryIDs...)})
+			userSources = append(userSources, userdata.XtreamSourceStatus{ID: source.ID, Name: source.Name, Enabled: source.Enabled, Configured: isConfigured, BaseURL: source.BaseURL, StreamBaseURL: source.StreamBaseURL, CategoriesConfigured: source.CategoriesConfigured, CategoryIDs: append([]string(nil), source.CategoryIDs...)})
 			if !configured && source.Enabled && isConfigured && (selectedID == "" || selectedID == source.ID) {
 				cfg, configured = loadXtreamSourceConfig(source)
 			}
