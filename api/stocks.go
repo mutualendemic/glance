@@ -44,7 +44,7 @@ var (
 	nyLocOnce sync.Once
 	nyLoc     *time.Location
 
-	reValidStockSymbol = regexp.MustCompile(`^[A-Za-z0-9.^=-]{1,16}$`)
+	reValidStockSymbol = regexp.MustCompile(`^[A-Za-z0-9.^:=_-]{1,16}$`)
 )
 
 const (

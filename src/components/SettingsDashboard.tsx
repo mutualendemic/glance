@@ -291,6 +291,18 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
     setForm(function (previous) { return Object.assign({}, previous, { stocks: Object.assign({}, previous.stocks, { symbols: previous.stocks.symbols.filter(function (_stock, i) { return i !== index; }) }) }); });
   }
 
+  function moveStock(index: number, direction: -1 | 1) {
+    var target = index + direction;
+    if (target < 0 || target >= form.stocks.symbols.length) return;
+    setForm(function (previous) {
+      var symbols = previous.stocks.symbols.slice();
+      var moving = symbols[index];
+      symbols[index] = symbols[target];
+      symbols[target] = moving;
+      return Object.assign({}, previous, { stocks: Object.assign({}, previous.stocks, { symbols: symbols }) });
+    });
+  }
+
   function setSectionEnabled(key: SectionKey, enabled: boolean) {
     if (!enabled) {
       var enabledCount = SECTION_OPTIONS.filter(function (section) { return form.slides[section.key]; }).length;
@@ -435,13 +447,17 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
             </section> : null}
 
             {activePage === 'stocks' ? <section class="settings-section">
-              <div class="settings-section-heading"><div><h2>Stocks</h2><p>Symbols shown in your watchlist and charts.</p></div><button type="button" class="settings-add" onClick={addStock}>Add stock</button></div>
+              <div class="settings-section-heading"><div><h2>Stocks</h2><p>Symbols shown in your watchlist and charts. Use the arrows to set their order.</p></div><button type="button" class="settings-add" onClick={addStock}>Add stock</button></div>
               {form.stocks.symbols.map(function (stock, index) {
-                return <div class="settings-row settings-stock-row" key={stock.symbol + '-' + String(index)}>
+                return <div class="settings-row settings-stock-row" key={index}>
                   <label>Symbol<input value={stock.symbol} onInput={function (event) { updateStock(index, 'symbol', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label>Label<input value={stock.label} onInput={function (event) { updateStock(index, 'label', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label>Name<input value={stock.name} onInput={function (event) { updateStock(index, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label>Format<select value={stock.format} onChange={function (event) { updateStock(index, 'format', (event.currentTarget as HTMLSelectElement).value as StockSetting['format']); }}><option value="currency">Currency</option><option value="points">Points</option><option value="yield">Yield</option></select></label>
+                  <div class="settings-order-actions">
+                    <button type="button" class="settings-order-button" disabled={index === 0} onClick={function () { moveStock(index, -1); }} aria-label={'Move ' + (stock.label || stock.symbol || 'stock') + ' up'}>↑</button>
+                    <button type="button" class="settings-order-button" disabled={index === form.stocks.symbols.length - 1} onClick={function () { moveStock(index, 1); }} aria-label={'Move ' + (stock.label || stock.symbol || 'stock') + ' down'}>↓</button>
+                  </div>
                   <button type="button" class="settings-remove" onClick={function () { removeStock(index); }}>Remove</button>
                 </div>;
               })}

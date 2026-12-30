@@ -149,6 +149,17 @@ func TestPersonalXtreamUsesSubmittedSourceInsteadOfLegacyEnvironment(t *testing.
 	}
 }
 
+func TestSettingsValidationAllowsColonInStockSymbols(t *testing.T) {
+	settings := userdata.Settings{
+		Units: "C", TimeFormat: "24h",
+		Cities: []config.CityConfig{{ID: "home", Name: "Home", Lat: 0, Lon: 0, Timezone: "UTC"}},
+		Stocks: config.StocksConfig{Symbols: []config.StockSymbolConfig{{Symbol: "BTC:USD", Label: "Bitcoin", Format: "currency"}}},
+	}
+	if err := validateUserSettings(settings); err != nil {
+		t.Fatalf("expected colon-containing stock symbol to be valid: %v", err)
+	}
+}
+
 func TestSettingsValidationRequiresAtLeastOneEnabledSection(t *testing.T) {
 	disabled := false
 	settings := userdata.Settings{

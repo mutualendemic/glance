@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	userStockSymbolPattern = regexp.MustCompile(`^[A-Za-z0-9.^=_-]{1,24}$`)
+	userStockSymbolPattern = regexp.MustCompile(`^[A-Za-z0-9.^:=_-]{1,24}$`)
 	userSourceIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	userXtreamCategoryID   = regexp.MustCompile(`^[0-9]{1,20}$`)
 )
