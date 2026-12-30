@@ -89,6 +89,9 @@ func XtreamHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.RequireAuth(w, r) {
+		if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("action")), "stream") {
+			log.Printf("[xtream/auth] rejected stream request")
+		}
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -374,6 +377,9 @@ func xtreamServeStream(w http.ResponseWriter, r *http.Request, cfg xtreamConfig)
 	defer response.Body.Close()
 	w.Header().Set("Cache-Control", "private, no-store")
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
+			log.Printf("[xtream/upstream] provider rejected media request with status %d", response.StatusCode)
+		}
 		w.WriteHeader(response.StatusCode)
 		return
 	}
