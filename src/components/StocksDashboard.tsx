@@ -31,7 +31,7 @@ export var STOCKS_STORAGE_KEY = 'glance:lastStocks:v6';
 // watchlist advances before the carousel leaves the Stocks slide.
 var STOCK_AUTO_ROTATE_MS = 8 * 1000;
 var STOCKS_PER_PAGE = 10;
-var STOCKS_MOBILE_PORTRAIT_PER_PAGE = 6;
+var STOCKS_MOBILE_PORTRAIT_PER_PAGE = 9;
 var STOCKS_AUTO_ROTATE_KEY = 'glance:stocks-auto-rotate:v1';
 
 interface StocksDashboardProps {
@@ -482,20 +482,25 @@ export function StocksDashboard(props: StocksDashboardProps) {
     fetchStocks(selectedSymbol, rng, false, !cachedQuotes);
   }
 
-  var displayPrice = hero ? (scrubPoint ? scrubPoint.v : hero.price) : 0;
+  var showExtendedAsCurrent = Boolean(hero && !scrubPoint && hero.range === '1d' && (hero.extendedPrice || 0) > 0 && hero.extendedLabel);
+  var displayPrice = hero ? (scrubPoint ? scrubPoint.v : showExtendedAsCurrent ? (hero.extendedPrice || hero.price) : hero.price) : 0;
   var displayChange = hero
     ? scrubPoint
       ? scrubPoint.v - hero.baseline
-      : hero.change
+      : showExtendedAsCurrent
+        ? (hero.extendedChange !== undefined ? hero.extendedChange : hero.change)
+        : hero.change
     : 0;
   var displayChangePct = hero
     ? scrubPoint
       ? hero.baseline > 0
         ? ((scrubPoint.v - hero.baseline) / hero.baseline) * 100
         : 0
-      : hero.changePct
+      : showExtendedAsCurrent
+        ? (hero.extendedChangePct !== undefined ? hero.extendedChangePct : hero.changePct)
+        : hero.changePct
     : 0;
-  var isPositive = hero ? hero.change >= 0 : true;
+  var isPositive = hero ? (showExtendedAsCurrent && hero.extendedChange !== undefined ? hero.extendedChange >= 0 : hero.change >= 0) : true;
   var isDisplayPositive = displayChange >= 0;
   var marketInfo = hero ? formatMarketState(hero.marketState) : null;
   var earningsBadge: { label: string; isSoon: boolean } | null = null;
@@ -642,7 +647,9 @@ export function StocksDashboard(props: StocksDashboardProps) {
                       ? formatChartTooltipTime(scrubPoint.t, hero.range, props.timeFormat)
                       : props.cardMetric === 'mcap'
                         ? 'MKT CAP'
-                        : hero.range.toUpperCase()}
+                        : showExtendedAsCurrent && hero.extendedLabel
+                          ? hero.extendedLabel.toUpperCase()
+                          : hero.range.toUpperCase()}
                   </span>
                 </div>
                 <div class="stocks-hero-meta">
