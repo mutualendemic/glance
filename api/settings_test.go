@@ -142,9 +142,9 @@ func TestPersonalXtreamUsesSubmittedSourceInsteadOfLegacyEnvironment(t *testing.
 	t.Setenv("XTREAM_BASE_URL", "https://legacy.example")
 	t.Setenv("XTREAM_USERNAME", "legacy-user")
 	t.Setenv("XTREAM_PASSWORD", "legacy-password")
-	source := userdata.XtreamSource{ID: "provider-1", BaseURL: "http://8.8.8.8:8080", Username: "personal-user", Password: "personal-password", Enabled: true}
+	source := userdata.XtreamSource{ID: "provider-1", BaseURL: "http://8.8.8.8:8080", StreamBaseURL: "https://1.1.1.1:8443", Username: "personal-user", Password: "personal-password", Enabled: true}
 	cfg, ok := loadXtreamSourceConfig(source)
-	if !ok || cfg.sourceID != source.ID || cfg.base.Host != "8.8.8.8:8080" || cfg.username != source.Username || cfg.password != source.Password {
+	if !ok || cfg.sourceID != source.ID || cfg.base.Host != "8.8.8.8:8080" || cfg.streamBase == nil || cfg.streamBase.Host != "1.1.1.1:8443" || cfg.username != source.Username || cfg.password != source.Password {
 		t.Fatalf("personal Xtream provider was not selected: configured=%v cfg=%+v", ok, cfg)
 	}
 }

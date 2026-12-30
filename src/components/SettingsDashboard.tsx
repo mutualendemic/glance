@@ -5,7 +5,7 @@ import { getLanguagePreference, saveLanguage } from '../utils/i18n';
 interface CitySetting { id: string; name: string; region: string; lat: number; lon: number; timezone: string; }
 interface StockSetting { symbol: string; label: string; name: string; format: 'currency' | 'points' | 'yield'; }
 interface SourceSetting { id: string; name: string; enabled: boolean; configured: boolean; url: string; }
-interface XtreamSetting { id: string; name: string; enabled: boolean; configured: boolean; baseUrl: string; username: string; password: string; categoriesConfigured?: boolean; categoryIds?: string[]; }
+interface XtreamSetting { id: string; name: string; enabled: boolean; configured: boolean; baseUrl: string; streamBaseUrl: string; username: string; password: string; categoriesConfigured?: boolean; categoryIds?: string[]; }
 interface SlideSettings { weather: boolean; stocks: boolean; calendar: boolean; world: boolean; news: boolean; photos: boolean; streams: boolean; xtream: boolean; }
 interface SettingsForm {
   units: 'C' | 'F'; timeFormat: '12h' | '24h'; calendarCountries: string[]; sectionOrder: SectionKey[]; cities: CitySetting[];
@@ -121,7 +121,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
       },
       feeds: (view.feeds || []).map(function (source: any) { return { ...source, url: '' }; }),
       m3uSources: (view.m3uSources || []).map(function (source: any) { return { ...source, url: '' }; }),
-      xtreamSources: (view.xtreamSources || []).map(function (source: any) { return { ...source, baseUrl: '', username: '', password: '', categoriesConfigured: source.categoriesConfigured === true, categoryIds: Array.isArray(source.categoryIds) ? source.categoryIds : [] }; }),
+      xtreamSources: (view.xtreamSources || []).map(function (source: any) { return { ...source, baseUrl: '', streamBaseUrl: '', username: '', password: '', categoriesConfigured: source.categoriesConfigured === true, categoryIds: Array.isArray(source.categoryIds) ? source.categoryIds : [] }; }),
     });
   }
 
@@ -159,7 +159,7 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
     setForm(function (previous) {
       var next = Object.assign({}, previous);
       if (kind === 'xtreamSources') {
-        next.xtreamSources = previous.xtreamSources.concat([{ id: makeId('xtream'), name: '', enabled: true, configured: false, baseUrl: '', username: '', password: '', categoriesConfigured: false, categoryIds: [] }]);
+        next.xtreamSources = previous.xtreamSources.concat([{ id: makeId('xtream'), name: '', enabled: true, configured: false, baseUrl: '', streamBaseUrl: '', username: '', password: '', categoriesConfigured: false, categoryIds: [] }]);
       } else {
         var entry: SourceSetting = { id: makeId(kind), name: '', enabled: true, configured: false, url: '' };
         next[kind] = previous[kind].concat([entry]);
@@ -523,13 +523,14 @@ export function SettingsDashboard(props: SettingsDashboardProps) {
             </section> : null}
 
             {activePage === 'xtream' ? <section class="settings-section">
-              <div class="settings-section-heading"><div><h2>Xtream providers</h2><p>Credentials are encrypted in MongoDB and are not returned by settings. Direct stream URLs, which may contain provider credentials, are sent to your browser for playback. Choose visible categories from the Xtream dashboard.</p></div><button type="button" class="settings-add" onClick={function () { addSource('xtreamSources'); }}>Add provider</button></div>
+              <div class="settings-section-heading"><div><h2>Xtream providers</h2><p>Credentials are encrypted in MongoDB and are not returned by settings. Direct stream URLs, which may contain provider credentials, are sent to your browser for playback. If playback is blocked on an HTTPS site, enter the HTTPS stream base supplied by your provider. Choose visible categories from the Xtream dashboard.</p></div><button type="button" class="settings-add" onClick={function () { addSource('xtreamSources'); }}>Add provider</button></div>
               {sectionToggle('xtream')}
               {form.xtreamSources.length === 0 ? <div class="settings-empty">No Xtream providers configured.</div> : null}
               {form.xtreamSources.map(function (source) {
                 return <div class="settings-row settings-xtream-row" key={source.id}>
                   <label>Name<input value={source.name} onInput={function (event) { updateSource('xtreamSources', source.id, 'name', (event.currentTarget as HTMLInputElement).value); }} /></label>
-                  <label>Base URL<input type="url" value={source.baseUrl} placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'https://provider.example:8080'} onInput={function (event) { updateSource('xtreamSources', source.id, 'baseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>API base URL<input type="url" value={source.baseUrl} placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'http://provider.example:8080'} onInput={function (event) { updateSource('xtreamSources', source.id, 'baseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
+                  <label>HTTPS stream base<input type="url" value={source.streamBaseUrl} placeholder={source.configured ? 'Optional — leave blank to keep' : 'https://provider.example:8443'} onInput={function (event) { updateSource('xtreamSources', source.id, 'streamBaseUrl', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label>Username<input value={source.username} autoComplete="off" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Username'} onInput={function (event) { updateSource('xtreamSources', source.id, 'username', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label>Password<input type="password" value={source.password} autoComplete="new-password" placeholder={source.configured ? 'Saved securely — leave blank to keep' : 'Password'} onInput={function (event) { updateSource('xtreamSources', source.id, 'password', (event.currentTarget as HTMLInputElement).value); }} /></label>
                   <label class="settings-enabled"><input type="checkbox" checked={source.enabled} onChange={function (event) { updateSource('xtreamSources', source.id, 'enabled', (event.currentTarget as HTMLInputElement).checked); }} /> Enabled</label>

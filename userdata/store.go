@@ -50,6 +50,7 @@ type XtreamSource struct {
 	ID                   string   `json:"id" bson:"id"`
 	Name                 string   `json:"name" bson:"name"`
 	BaseURL              string   `json:"baseUrl,omitempty" bson:"-"`
+	StreamBaseURL        string   `json:"streamBaseUrl,omitempty" bson:"-"`
 	Username             string   `json:"username,omitempty" bson:"-"`
 	Password             string   `json:"password,omitempty" bson:"-"`
 	Enabled              bool     `json:"enabled" bson:"enabled"`
@@ -338,6 +339,11 @@ func validHTTPURL(raw string) bool {
 	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Hostname() != "" && parsed.User == nil
 }
 
+func validHTTPSURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil && parsed.RawQuery == "" && parsed.Fragment == ""
+}
+
 func EnsureUser(ctx context.Context, identity Identity) error {
 	if strings.TrimSpace(identity.ID) == "" || strings.TrimSpace(identity.Email) == "" {
 		return errors.New("Google identity is missing an ID or email")
@@ -528,29 +534,40 @@ func encodeXtreamSources(sources []XtreamSource, existing []storedSource, key []
 			return nil, errors.New("Xtream source IDs must be unique and non-empty")
 		}
 		seen[id] = true
-		if prior, ok := old[id]; ok && (source.BaseURL == "" || source.Username == "" || source.Password == "") {
+		if prior, ok := old[id]; ok && (source.BaseURL == "" || source.StreamBaseURL == "" || source.Username == "" || source.Password == "") {
 			secret, err := decryptSecret(key, prior.Encrypted)
 			if err != nil {
 				return nil, err
 			}
 			var parts []string
-			if err := json.Unmarshal(secret, &parts); err != nil || len(parts) != 3 {
+			if err := json.Unmarshal(secret, &parts); err != nil || (len(parts) != 3 && len(parts) != 4) {
 				return nil, errors.New("invalid encrypted Xtream source")
 			}
 			if source.BaseURL == "" {
 				source.BaseURL = parts[0]
 			}
+			if source.StreamBaseURL == "" && len(parts) == 4 {
+				source.StreamBaseURL = parts[1]
+			}
 			if source.Username == "" {
-				source.Username = parts[1]
+				if len(parts) == 4 {
+					source.Username = parts[2]
+				} else {
+					source.Username = parts[1]
+				}
 			}
 			if source.Password == "" {
-				source.Password = parts[2]
+				if len(parts) == 4 {
+					source.Password = parts[3]
+				} else {
+					source.Password = parts[2]
+				}
 			}
 		}
-		if !validHTTPURL(source.BaseURL) || strings.TrimSpace(source.Username) == "" || strings.TrimSpace(source.Password) == "" {
+		if !validHTTPURL(source.BaseURL) || strings.TrimSpace(source.Username) == "" || strings.TrimSpace(source.Password) == "" || (source.StreamBaseURL != "" && !validHTTPSURL(source.StreamBaseURL)) {
 			return nil, fmt.Errorf("Xtream source %q requires a valid HTTP(S) URL, username, and password", source.Name)
 		}
-		secret, err := json.Marshal([]string{source.BaseURL, source.Username, source.Password})
+		secret, err := json.Marshal([]string{source.BaseURL, source.StreamBaseURL, source.Username, source.Password})
 		if err != nil {
 			return nil, err
 		}
@@ -640,10 +657,14 @@ func decodeSettings(stored storedSettings) (Settings, error) {
 			return Settings{}, err
 		}
 		var parts []string
-		if err := json.Unmarshal(secret, &parts); err != nil || len(parts) != 3 {
+		if err := json.Unmarshal(secret, &parts); err != nil || (len(parts) != 3 && len(parts) != 4) {
 			return Settings{}, errors.New("invalid encrypted Xtream source")
 		}
-		settings.Xtream = append(settings.Xtream, XtreamSource{ID: source.ID, Name: source.Name, BaseURL: parts[0], Username: parts[1], Password: parts[2], Enabled: source.Enabled, CategoriesConfigured: source.CategoriesConfigured, CategoryIDs: append([]string(nil), source.CategoryIDs...)})
+		streamBaseURL, username, password := "", parts[1], parts[2]
+		if len(parts) == 4 {
+			streamBaseURL, username, password = parts[1], parts[2], parts[3]
+		}
+		settings.Xtream = append(settings.Xtream, XtreamSource{ID: source.ID, Name: source.Name, BaseURL: parts[0], StreamBaseURL: streamBaseURL, Username: username, Password: password, Enabled: source.Enabled, CategoriesConfigured: source.CategoriesConfigured, CategoryIDs: append([]string(nil), source.CategoryIDs...)})
 	}
 	return settings, nil
 }

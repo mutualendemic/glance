@@ -233,7 +233,14 @@ func loadXtreamSourceConfig(source userdata.XtreamSource) (xtreamConfig, bool) {
 	if !ok || !xtreamRedirectHostIsPublic(base.Hostname()) || strings.TrimSpace(source.Username) == "" || strings.TrimSpace(source.Password) == "" {
 		return xtreamConfig{}, false
 	}
-	return xtreamConfig{base: base, username: source.Username, password: source.Password, streamFormat: "m3u8", sourceID: source.ID, userSource: true}, true
+	var streamBase *url.URL
+	if strings.TrimSpace(source.StreamBaseURL) != "" {
+		streamBase, ok = parseXtreamBaseURL(strings.TrimSpace(source.StreamBaseURL))
+		if !ok || streamBase.Scheme != "https" || !xtreamRedirectHostIsPublic(streamBase.Hostname()) {
+			return xtreamConfig{}, false
+		}
+	}
+	return xtreamConfig{base: base, streamBase: streamBase, username: source.Username, password: source.Password, streamFormat: "m3u8", sourceID: source.ID, userSource: true}, true
 }
 
 func parseXtreamBaseURL(raw string) (*url.URL, bool) {

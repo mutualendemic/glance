@@ -146,7 +146,7 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 		Cities:     []config.CityConfig{{ID: "oeiras", Name: "Oeiras", Lat: 38.6979, Lon: -9.3017}},
 		Feeds:      []FeedSource{{ID: "feed-1", Name: "Private RSS", URL: "https://feeds.example/private-token.xml", Enabled: true}},
 		M3USources: []M3USource{{ID: "m3u-1", Name: "Private Playlist", URL: "https://iptv.example/user/password/list.m3u", Enabled: true}},
-		Xtream:     []XtreamSource{{ID: "xt-1", Name: "Private Provider", BaseURL: "https://iptv.example:8443", Username: "secret-user", Password: "secret-pass", Enabled: true, CategoriesConfigured: true, CategoryIDs: []string{"12", "34"}}},
+		Xtream:     []XtreamSource{{ID: "xt-1", Name: "Private Provider", BaseURL: "http://iptv.example:8080", StreamBaseURL: "https://iptv.example:8443", Username: "secret-user", Password: "secret-pass", Enabled: true, CategoriesConfigured: true, CategoryIDs: []string{"12", "34"}}},
 	}
 	stored, err := encodeSettingsWithExisting(settings, storedSettings{})
 	if err != nil {
@@ -172,7 +172,7 @@ func TestEncryptedSourcesRoundTripWithoutPersistingSecretsInPlaintext(t *testing
 			break
 		}
 	}
-	if feedURL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password || !reflect.DeepEqual(decoded.CalendarCountries, settings.CalendarCountries) || !reflect.DeepEqual(decoded.SectionOrder, settings.SectionOrder) {
+	if feedURL != settings.Feeds[0].URL || decoded.M3USources[0].URL != settings.M3USources[0].URL || decoded.Xtream[0].Password != settings.Xtream[0].Password || decoded.Xtream[0].StreamBaseURL != settings.Xtream[0].StreamBaseURL || !reflect.DeepEqual(decoded.CalendarCountries, settings.CalendarCountries) || !reflect.DeepEqual(decoded.SectionOrder, settings.SectionOrder) {
 		t.Fatal("encrypted sources did not round-trip")
 	}
 	if view := View(decoded); view.Xtream[0].Configured != true || !view.Xtream[0].CategoriesConfigured || !reflect.DeepEqual(view.Xtream[0].CategoryIDs, []string{"12", "34"}) {

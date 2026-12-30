@@ -267,6 +267,9 @@ func validateUserSettings(settings userdata.Settings) error {
 		if source.BaseURL != "" && !settingsURLValid(source.BaseURL) {
 			return source.ID, "invalid", fmt.Errorf("invalid provider URL")
 		}
+		if source.StreamBaseURL != "" && !settingsHTTPSURLValid(source.StreamBaseURL) {
+			return source.ID, "invalid", fmt.Errorf("secure stream URL must use HTTPS")
+		}
 		return source.ID, source.BaseURL, nil
 	}); err != nil {
 		return fmt.Errorf("Xtream sources: %w", err)
@@ -288,7 +291,7 @@ func validateUserSettings(settings userdata.Settings) error {
 		}
 	}
 	for _, source := range settings.Xtream {
-		if strings.TrimSpace(source.Name) == "" || len(source.Name) > 120 || len(source.BaseURL) > 2048 || len(source.Username) > 256 || len(source.Password) > 256 {
+		if strings.TrimSpace(source.Name) == "" || len(source.Name) > 120 || len(source.BaseURL) > 2048 || len(source.StreamBaseURL) > 2048 || len(source.Username) > 256 || len(source.Password) > 256 {
 			return fmt.Errorf("Xtream source names are required; provider fields exceed their maximum length")
 		}
 		if len(source.CategoryIDs) > 500 {
@@ -328,6 +331,11 @@ func validateSourceIDs(count int, get func(int) (string, string, error)) error {
 func settingsURLValid(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Hostname() != "" && parsed.User == nil
+}
+
+func settingsHTTPSURLValid(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil && parsed.RawQuery == "" && parsed.Fragment == ""
 }
 
 // publicSourceHTTPClient safely fetches user-supplied feed and playlist URLs.
